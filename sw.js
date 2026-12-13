@@ -1,16 +1,17 @@
 'use strict';
 
-const CACHE = 'jam3iya-v5';
+const CACHE = 'jam3iya-v6';
+const V = 'v6';
 const ASSETS = [
-  './',
-  './index.html',
-  './styles.css',
-  './app.js',
-  './manifest.webmanifest',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/icon-maskable-512.png',
-  './icons/apple-touch-icon.png'
+  './?v=' + V,
+  './index.html?v=' + V,
+  './styles.css?v=' + V,
+  './app.js?v=' + V,
+  './manifest.webmanifest?v=' + V,
+  './icons/icon-192.png?v=' + V,
+  './icons/icon-512.png?v=' + V,
+  './icons/icon-maskable-512.png?v=' + V,
+  './icons/apple-touch-icon.png?v=' + V
 ];
 
 self.addEventListener('install', function (event) {
