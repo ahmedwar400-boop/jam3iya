@@ -760,7 +760,7 @@
     const x = side;
     return '<path class="plant-leaf" data-at="' + (y === 232 ? 0.2 : y === 190 ? 0.42 : y === 148 ? 0.62 : 0.84) + '" d="M150 ' + y +
       ' C' + (150 + x * 8) + ' ' + (y - 28) + ' ' + (150 + x * 52) + ' ' + (y - 32) + ' ' + (150 + x * 64) + ' ' + (y - 2) +
-      ' C' + (150 + x * 46) + ' ' + (y + 20) + ' ' + (150 + x * 12) + ' ' + (y + 12) + ' 150 ' + y + ' Z"/>';
+      ' C' + (150 + x * 46) + ' ' + (y + 20) + ' ' + (150 + x * 12) + ' ' + (y + 12) + ' 150 ' + y + ' Z" fill="' + (x > 0 ? '#17a184' : '#0f8a71') + '"/>';
   }
 
   function plantSVG(pct) {
@@ -771,25 +771,14 @@
       return leafPath(side, y).replace('data-at="' + at + '"', 'data-at="' + at + '" style="opacity:' + (g >= at ? 1 : 0) + '"');
     };
     return '<svg class="plant-svg" viewBox="0 0 300 300" aria-hidden="true">' +
-        '<defs>' +
-          '<linearGradient id="pLeaf" x1="0" y1="0" x2="0.3" y2="1">' +
-            '<stop offset="0" stop-color="#22b394"/><stop offset="1" stop-color="#0a6b57"/>' +
-          '</linearGradient>' +
-          '<linearGradient id="pGold" x1="0" y1="0" x2="0.4" y2="1">' +
-            '<stop offset="0" stop-color="#ffeaa9"/><stop offset=".5" stop-color="#eec24b"/><stop offset="1" stop-color="#b8860b"/>' +
-          '</linearGradient>' +
-          '<linearGradient id="pSoil" x1="0" y1="0" x2="0" y2="1">' +
-            '<stop offset="0" stop-color="#cfd9d5"/><stop offset="1" stop-color="#b9c6c1"/>' +
-          '</linearGradient>' +
-        '</defs>' +
-        '<ellipse cx="150" cy="288" rx="74" ry="13" fill="url(#pSoil)" opacity=".55"/>' +
+        '<ellipse cx="150" cy="288" rx="74" ry="13" fill="#c3cec9" opacity=".55"/>' +
         '<path class="plant-stem" d="M150 286 C150 244 148 196 150 152 C151 120 150 98 150 80" style="stroke-dasharray:' + STEM_LEN + ';stroke-dashoffset:' + off + '"/>' +
         leaf(1, 232) + leaf(-1, 190) + leaf(1, 148) + leaf(-1, 106) +
         '<g class="plant-bud" style="opacity:' + (g >= 0.9 ? 1 : 0) + '">' +
           '<ellipse cx="150" cy="74" rx="16" ry="12" fill="#e8b93a"/>' +
         '</g>' +
         '<g class="plant-coin" style="opacity:' + (g >= 1 ? 1 : 0) + '">' +
-          '<circle cx="150" cy="62" r="27" fill="url(#pGold)"/>' +
+          '<circle cx="150" cy="62" r="27" fill="#eec24b"/>' +
           '<circle cx="150" cy="62" r="27" fill="none" stroke="#8a6210" stroke-opacity=".32" stroke-width="3"/>' +
           '<circle cx="150" cy="62" r="17" fill="none" stroke="#fff" stroke-opacity=".38" stroke-width="3"/>' +
           '<ellipse cx="140" cy="50" rx="9" ry="5" fill="#fff" opacity=".45"/>' +
@@ -805,7 +794,7 @@
   }
 
   function coinSVG(cx, cy) {
-    return '<circle cx="' + cx + '" cy="' + cy + '" r="10" fill="url(#pGold)"/>' +
+    return '<circle cx="' + cx + '" cy="' + cy + '" r="10" fill="#eec24b"/>' +
       '<circle cx="' + cx + '" cy="' + cy + '" r="10" fill="none" stroke="#7a5510" stroke-opacity=".4" stroke-width="1.2"/>' +
       '<ellipse cx="' + (cx - 2) + '" cy="' + (cy - 3) + '" rx="3.6" ry="2" fill="#fff" opacity=".45"/>';
   }
