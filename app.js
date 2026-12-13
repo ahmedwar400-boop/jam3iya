@@ -1045,19 +1045,25 @@
 
   let growRaf = 0;
 
-  function growTo(card, from, to) {
-    if (growRaf) { cancelAnimationFrame(growRaf); growRaf = 0; }
-    if (prefersReduced()) { paintCard(card, to); return; }
-    const start = (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
-    const dur = 780;
-    function step(now) {
-      const k = Math.min(1, (now - start) / dur);
-      const e = 1 - Math.pow(1 - k, 3);
-      paintCard(card, from + (to - from) * e);
-      if (k < 1) growRaf = requestAnimationFrame(step);
-      else { growRaf = 0; paintCard(card, to); }
+  function paintSmooth(card, target) {
+    const shown = Number(card.getAttribute('data-shown'));
+    const set = function (v) { card.setAttribute('data-shown', v.toFixed(2)); paintCard(card, v); };
+    if (!isFinite(shown) || Math.abs(target - shown) < 0.4 || prefersReduced()) {
+      set(target);
+      return;
     }
-    step(start);
+    const now = (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+    const from = shown;
+    const dur = Math.min(900, 300 + Math.abs(target - from) * 16);
+    if (growRaf) cancelAnimationFrame(growRaf);
+    function step(t) {
+      const k = Math.min(1, (t - now) / dur);
+      const e = 1 - Math.pow(1 - k, 3);
+      set(from + (target - from) * e);
+      if (k < 1) growRaf = requestAnimationFrame(step);
+      else { growRaf = 0; set(target); }
+    }
+    step(now);
   }
 
   function prefersReduced() {
@@ -1095,9 +1101,7 @@
       wiltLine.remove();
     }
 
-    if (opts && opts.drop) growTo(card, before, pct);
-    else if (growRaf) { /* let a running growth finish */ }
-    else paintCard(card, pct);
+    paintSmooth(card, pct);
 
     if (opts && opts.drop) {
       const stageEl = $('#goldStage');
