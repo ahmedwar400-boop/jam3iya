@@ -616,3 +616,6 @@ html.locked body{overflow:hidden}
 .icon-chip.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft);background:var(--card)}
 .icon-chip:active{transform:scale(.96)}
 .card-icon{font-size:17px;line-height:1;flex:0 0 auto}
+
+/* hidden must win over any display rule */
+[hidden]{display:none !important}
