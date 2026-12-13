@@ -25,7 +25,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="جمعية خير">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="stylesheet" href="styles.css?v=17">
+<link rel="stylesheet" href="styles.css?v=18">
 </head>
 <body>
 
@@ -117,6 +117,14 @@
     <div class="field">
       <span>لون الصفحة</span>
       <div class="swatches" id="fColors" role="radiogroup" aria-label="لون الصفحة"></div>
+    </div>
+
+    <div class="field">
+      <span>شكل التقدم</span>
+      <div class="seg" id="fVisual" role="radiogroup" aria-label="شكل التقدم">
+        <button type="button" data-visual="plant" class="on" role="radio" aria-checked="true">🌱 النبتة</button>
+        <button type="button" data-visual="gold" role="radio" aria-checked="false">🧱 سبيكة الدهب</button>
+      </div>
     </div>
 
     <label class="field">
@@ -278,6 +286,19 @@
 
   <p class="set-note">القفل بيخفي التطبيق عن أي حد يمسك الموبايل. الباسورد نفسه مش محفوظ، بنحفظ بصمة مشفّرة منه بس، ومش بيشفّر البيانات اللي على الموبايل.</p>
 
+  <div class="set-sep"></div>
+
+  <div class="field">
+    <span>لون الشهر المدفوع</span>
+    <div class="row-picks" id="rowPaidPicks" role="radiogroup" aria-label="لون الشهر المدفوع"></div>
+  </div>
+
+  <div class="field">
+    <span>لون شهر الاستلام</span>
+    <div class="row-picks" id="rowPayoutPicks" role="radiogroup" aria-label="لون شهر الاستلام"></div>
+  </div>
+  <p class="set-note">بيتطبق تلقائي على كل الجمعيات. الشهر الناقص بياخد نفس لون المدفوع أفتح شوية.</p>
+
   <div class="sheet-actions">
     <button type="button" class="btn ghost" id="settingsClose">إغلاق</button>
   </div>
@@ -338,6 +359,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script src="app.js?v=17"></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>

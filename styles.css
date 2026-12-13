@@ -622,7 +622,11 @@ html.locked body{overflow:hidden}
 
 /* ---------- growing plant progress ---------- */
 .plant-svg{display:block;width:100%;height:auto}
-.plant-stem{fill:none;stroke:#0e7c66;stroke-width:9;stroke-linecap:round;transition:stroke-dashoffset .95s cubic-bezier(.22,.9,.24,1)}
+.plant-stem{fill:#0e7c66;stroke:none}
+.leaf-fill{stroke:none}
+.leaf-rib{fill:none;stroke:rgba(255,255,255,.42);stroke-width:1.5;stroke-linecap:round}
+.plant-sway{transform-box:view-box;transform-origin:150px 286px;animation:sway 9.5s ease-in-out infinite alternate}
+@keyframes sway{from{transform:rotate(-.7deg)}to{transform:rotate(.8deg)}}
 .plant-leaf{transition:opacity .5s ease}
 .plant-bud,.plant-coin{transition:opacity .5s ease}
 .plant-spark{opacity:0}
@@ -654,6 +658,7 @@ html.locked body{overflow:hidden}
 .gi-icon{font-size:13px;line-height:1}
 .gi-pct{font-size:11.5px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums}
 .gi-plant{display:block;width:100%}
+.gi-plant.gi-gold{padding:2px 0 0}
 .gi-plant svg{display:block;width:100%;height:auto}
 .gi-name{font-size:11px;color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gi-line{display:block;width:100%;height:3px;border-radius:99px;margin-top:2px;opacity:.75}
@@ -682,3 +687,65 @@ html.locked body{overflow:hidden}
   margin:8px 0 0;padding:8px 10px;border-radius:12px;text-align:center;
   background:var(--warn-soft);color:var(--warn);font-size:12.5px;font-weight:700;
 }
+
+/* ---------- gold ingot progress ---------- */
+.bar-ghost{fill:#efe6cb;opacity:.75}
+.bar-edge{fill:none;stroke:#cbb37a;stroke-opacity:.75;stroke-width:1.6;stroke-linejoin:round}
+.bar-top{transition:opacity .55s ease}
+.bar-mark{font-family:inherit;font-size:15px;font-weight:800;fill:#8a6210;letter-spacing:1.5px;transition:opacity .6s ease}
+.bar-spark{transition:opacity .6s ease}
+.bar-spark circle{animation:sparkle 3.4s ease-in-out infinite}
+.bar-spark circle:nth-child(2){animation-delay:1.1s}
+.bar-spark circle:nth-child(3){animation-delay:2.2s}
+.bar-hand .hand-shape{animation:handFloat 6.5s ease-in-out infinite}
+.bar-coin{transform-box:fill-box;transform-origin:center}
+.gold-stage.drop .bar-coin{animation:coinDropBar .95s cubic-bezier(.45,.05,.75,.55)}
+@keyframes coinDropBar{
+  0%{opacity:1;transform:translate(0,0) scale(1)}
+  62%{opacity:1;transform:translate(-16px,74px) scale(1)}
+  100%{opacity:0;transform:translate(-18px,88px) scale(.9)}
+}
+.bar-gleam{transform-box:fill-box;transform-origin:center;animation:barGleam 6.5s ease-in-out infinite}
+@keyframes barGleam{
+  0%{transform:translateX(0);opacity:0}
+  10%{opacity:.5}
+  40%{opacity:.45}
+  58%{transform:translateX(252px);opacity:0}
+  100%{transform:translateX(252px);opacity:0}
+}
+.coin-glint{transform-box:fill-box;transform-origin:center;animation:coinGlint 5.2s ease-in-out infinite}
+@keyframes coinGlint{
+  0%,62%{opacity:0;transform:translate(-7px,-12px) rotate(-18deg)}
+  72%{opacity:.75;transform:translate(1px,1px) rotate(-18deg)}
+  84%{opacity:0;transform:translate(9px,14px) rotate(-18deg)}
+  100%{opacity:0;transform:translate(9px,14px) rotate(-18deg)}
+}
+.coin-rim{animation:rimBreathe 5.2s ease-in-out infinite}
+@keyframes rimBreathe{0%,100%{stroke-opacity:.3}50%{stroke-opacity:.52}}
+#fVisual button{font-size:13px}
+
+@media (prefers-reduced-motion: reduce){
+  .plant-sway,.bar-hand .hand-shape,.bar-gleam,.coin-glint,.coin-rim,
+  .bar-spark circle,.gold-card.full .plant-spark{animation:none !important}
+  .coin-glint{opacity:.5;transform:translate(0,0)}
+  .bar-gleam{opacity:.3;transform:translateX(78px)}
+  .plant-leaf,.plant-bud,.plant-coin,.bar-top,.bar-mark{transition:none}
+}
+
+/* ---------- month row colours ---------- */
+.mrow.paid{background:var(--row-paid-bg);border-color:var(--row-paid-line)}
+.mrow.partial{background:var(--row-partial-bg);border-color:var(--row-partial-line)}
+.mrow.is-payout{border-inline-start:5px solid var(--row-payout-ink);background:var(--row-payout-bg)}
+.mrow.paid.is-payout{background:var(--row-paid-bg);border-color:var(--row-paid-line);border-inline-start-color:var(--row-payout-ink)}
+.mrow.is-payout .chip.payout{background:var(--row-payout-ink);color:#fff}
+.mrow.paid .chip.paid{background:var(--row-paid-ink);color:#fff}
+.set-sep{height:1px;background:var(--line);margin:4px 0 16px}
+.row-picks{display:flex;flex-wrap:wrap;gap:8px}
+.row-pick{
+  display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--card-2);
+  border-radius:12px;padding:8px 11px;font:inherit;font-size:13px;font-weight:600;color:var(--text);
+  cursor:pointer;min-height:44px;position:relative;
+}
+.row-pick.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.row-pick i{width:16px;height:16px;border-radius:50%;display:block;border:1.5px solid transparent}
+.row-pick input[type=color]{position:absolute;inset:0;opacity:0;width:100%;height:100%;border:0;padding:0;cursor:pointer}

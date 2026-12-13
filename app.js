@@ -162,6 +162,7 @@
   const themeMeta = $('meta[name="theme-color"]');
 
   function applyTheme(color) {
+    applyRows();
     const root = document.documentElement;
     const base = Object.assign({}, BASE_THEME);
 
@@ -257,6 +258,7 @@
       years: years,
       remindOn: !!g.remindOn,
       remindDay: remindDay,
+      visual: g.visual === 'gold' ? 'gold' : 'plant',
       note: String(g.note || '').slice(0, 200),
       createdAt: Number(g.createdAt) || Date.now(),
       payments: payments,
@@ -452,6 +454,7 @@
   }
 
   const PIN_KEY = 'jam3iya.pin.v1';
+  const ROW_KEY = 'jam3iya.rows.v1';
 
   function readPin() {
     try { return localStorage.getItem(PIN_KEY) || ''; } catch (e) { return ''; }
@@ -487,7 +490,7 @@
       const pct = Math.round(s.pct);
       return '<button type="button" class="garden-item' + (g.id === best.id && pct > 0 ? ' lead' : '') + '" data-id="' + esc(g.id) + '">' +
         '<span class="gi-top"><span class="gi-icon">' + esc(g.icon || '•') + '</span><span class="gi-pct">' + pct + '%</span></span>' +
-        '<span class="gi-plant">' + plantSVG(pct) + '</span>' +
+        '<span class="gi-plant' + (visualOf(g) === 'gold' ? ' gi-gold' : '') + '">' + (visualOf(g) === 'gold' ? barSVG(pct) : plantSVG(pct)) + '</span>' +
         '<span class="gi-name">' + esc(g.name) + '</span>' +
         '<span class="gi-line" style="background:' + esc(g.color) + '"></span>' +
         '</button>';
@@ -736,12 +739,10 @@
     box.hidden = false;
   }
 
-  /* ================= gold bar progress ================= */
+  /* ================= progress visual: growing plant / gold ingot ================= */
 
-  const BAR_PATH = 'M 44 158 L 68 46 Q 70 36 80 36 L 220 36 Q 230 36 232 46 L 256 158 Q 258 168 248 168 L 52 168 Q 42 168 44 158 Z';
-  const BAR_TOP = 36;
-  const BAR_H = 132;
   const MILESTONE_TEXT = ['بذرة في الأرض', 'برعم صغير', 'نبتة صغيرة', 'نمت كويس', 'قربت تثمر', 'ثمرت 🪙'];
+  const BAR_TEXT = ['السبيكة فاضية', 'بداية السبيكة', 'ربع السبيكة', 'نص السبيكة', 'قربت تكتمل', 'السبيكة كاملة'];
 
   let lastPct = 0;
 
@@ -754,49 +755,50 @@
     return 0;
   }
 
-  const STEM_LEN = 210;
-
-  function leafPath(side, y) {
-    const x = side;
-    return '<path class="plant-leaf" data-at="' + (y === 232 ? 0.2 : y === 190 ? 0.42 : y === 148 ? 0.62 : 0.84) + '" d="M150 ' + y +
-      ' C' + (150 + x * 8) + ' ' + (y - 28) + ' ' + (150 + x * 52) + ' ' + (y - 32) + ' ' + (150 + x * 64) + ' ' + (y - 2) +
-      ' C' + (150 + x * 46) + ' ' + (y + 20) + ' ' + (150 + x * 12) + ' ' + (y + 12) + ' 150 ' + y + ' Z" fill="' + (x > 0 ? '#17a184' : '#0f8a71') + '"/>';
+  function methodSelect(g, i, paid) {
+    const stored = g.methods[String(i)];
+    const fallback = g.lastMethod || 'cash';
+    let opts = '';
+    if (!stored && paid > 0) opts += '<option value="" selected>غير محدد</option>';
+    METHODS.forEach(function (m) {
+      const sel = stored ? m.key === stored : (!stored && paid <= 0 && m.key === fallback);
+      opts += '<option value="' + m.key + '"' + (sel ? ' selected' : '') + '>' + m.label + '</option>';
+    });
+    return '<select data-method="' + i + '" aria-label="طريقة سداد الشهر ' + i + '">' + opts + '</select>';
   }
 
-  function plantSVG(pct) {
-    const g = Math.max(0, Math.min(1, pct / 100));
-    const off = r2(STEM_LEN * (1 - (0.1 + 0.9 * g)));
-    const leaf = function (side, y) {
-      const at = y === 232 ? 0.2 : y === 190 ? 0.42 : y === 148 ? 0.62 : 0.84;
-      return leafPath(side, y).replace('data-at="' + at + '"', 'data-at="' + at + '" style="opacity:' + (g >= at ? 1 : 0) + '"');
-    };
-    return '<svg class="plant-svg" viewBox="0 0 300 300" aria-hidden="true">' +
-        '<ellipse cx="150" cy="288" rx="74" ry="13" fill="#c3cec9" opacity=".55"/>' +
-        '<path class="plant-stem" d="M150 286 C150 244 148 196 150 152 C151 120 150 98 150 80" style="stroke-dasharray:' + STEM_LEN + ';stroke-dashoffset:' + off + '"/>' +
-        leaf(1, 232) + leaf(-1, 190) + leaf(1, 148) + leaf(-1, 106) +
-        '<g class="plant-bud" style="opacity:' + (g >= 0.9 ? 1 : 0) + '">' +
-          '<ellipse cx="150" cy="74" rx="16" ry="12" fill="#e8b93a"/>' +
-        '</g>' +
-        '<g class="plant-coin" style="opacity:' + (g >= 1 ? 1 : 0) + '">' +
-          '<circle cx="150" cy="62" r="27" fill="#eec24b"/>' +
-          '<circle cx="150" cy="62" r="27" fill="none" stroke="#8a6210" stroke-opacity=".32" stroke-width="3"/>' +
-          '<circle cx="150" cy="62" r="17" fill="none" stroke="#fff" stroke-opacity=".38" stroke-width="3"/>' +
-          '<ellipse cx="140" cy="50" rx="9" ry="5" fill="#fff" opacity=".45"/>' +
-        '</g>' +
-        '<g class="plant-spark">' +
-          '<circle cx="96" cy="70" r="4" fill="#eec24b"/>' +
-          '<circle cx="210" cy="92" r="3" fill="#22b394"/>' +
-          '<circle cx="196" cy="40" r="3.4" fill="#eec24b"/>' +
-          '<circle cx="104" cy="118" r="2.6" fill="#22b394"/>' +
-        '</g>' +
-        '<g class="plant-drop">' + coinSVG(214, 26) + '</g>' +
-      '</svg>';
+  function onMethodChange(e) {
+    const sel = e.target;
+    if (!sel || sel.tagName !== 'SELECT' || !sel.hasAttribute('data-method')) return;
+    const g = getGroup(currentId);
+    if (!g) return;
+    const i = sel.getAttribute('data-method');
+    const v = sel.value;
+    if (v && METHOD_LABEL[v]) {
+      g.methods[i] = v;
+      g.lastMethod = v;
+    } else {
+      delete g.methods[i];
+    }
+    saveNow();
   }
 
-  function coinSVG(cx, cy) {
-    return '<circle cx="' + cx + '" cy="' + cy + '" r="10" fill="#eec24b"/>' +
-      '<circle cx="' + cx + '" cy="' + cy + '" r="10" fill="none" stroke="#7a5510" stroke-opacity=".4" stroke-width="1.2"/>' +
-      '<ellipse cx="' + (cx - 2) + '" cy="' + (cy - 3) + '" rx="3.6" ry="2" fill="#fff" opacity=".45"/>';
+  function onNoteInput(e) {
+    const el = e.target;
+    if (!el || el.tagName !== 'TEXTAREA' || !el.hasAttribute('data-note')) return;
+    const g = getGroup(currentId);
+    if (!g) return;
+    const i = el.getAttribute('data-note');
+    const v = String(el.value || '').slice(0, 200).trim();
+    if (v) g.notes[i] = v;
+    else delete g.notes[i];
+    autoGrow(el);
+    saveSoon();
+  }
+
+  function autoGrow(el) {
+    el.style.height = 'auto';
+    el.style.height = Math.min(120, el.scrollHeight) + 'px';
   }
 
   function overdueDays(g) {
@@ -822,39 +824,263 @@
     return 3;
   }
 
+  function visualOf(g) { return g && g.visual === 'gold' ? 'gold' : 'plant'; }
+  function labelsOf(visual) { return visual === 'gold' ? BAR_TEXT : MILESTONE_TEXT; }
+
+  /* ---------- the stem: one smooth cubic curve, drawn as a tapered shape ---------- */
+
+  const STEM = { x0: 150, y0: 286, x1: 159, y1: 230, x2: 138, y2: 164, x3: 151, y3: 78 };
+
+  function stemPoint(t) {
+    const u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+    return {
+      x: a * STEM.x0 + b * STEM.x1 + c * STEM.x2 + d * STEM.x3,
+      y: a * STEM.y0 + b * STEM.y1 + c * STEM.y2 + d * STEM.y3
+    };
+  }
+
+  function stemWidth(t) { return 2.0 + 8.6 * Math.pow(1 - t, 1.35); }
+
+  function stemPath(frac) {
+    const f = Math.max(0.02, Math.min(1, frac));
+    const N = 20, left = [], right = [];
+    for (let i = 0; i <= N; i++) {
+      const t = f * i / N;
+      const p = stemPoint(t);
+      const a = stemPoint(Math.max(0, t - 0.008));
+      const b = stemPoint(Math.min(1, t + 0.008));
+      let dx = b.x - a.x, dy = b.y - a.y;
+      const len = Math.sqrt(dx * dx + dy * dy) || 1;
+      const nx = -dy / len, ny = dx / len;
+      const w = stemWidth(t) / 2;
+      left.push((p.x + nx * w).toFixed(2) + ' ' + (p.y + ny * w).toFixed(2));
+      right.push((p.x - nx * w).toFixed(2) + ' ' + (p.y - ny * w).toFixed(2));
+    }
+    return 'M' + left.join(' L') + ' L' + right.reverse().join(' L') + ' Z';
+  }
+
+  /* ---------- leaves: soft blades on a gentle arc ---------- */
+
+  const LEAVES = [
+    { t: 0.26, dir: 1, len: 54, wid: 21, tilt: -16, at: 0.12, fill: '#1fae8d' },
+    { t: 0.44, dir: -1, len: 58, wid: 22, tilt: -11, at: 0.33, fill: '#16967c' },
+    { t: 0.62, dir: 1, len: 50, wid: 19, tilt: -19, at: 0.55, fill: '#1fae8d' },
+    { t: 0.80, dir: -1, len: 43, wid: 16, tilt: -14, at: 0.76, fill: '#16967c' }
+  ];
+
+  function leafBody(len, w, fill) {
+    const tipY = -len * 0.10;
+    return '<path class="leaf-fill" style="fill:' + fill + '" d="M0 0' +
+      ' C' + (len * 0.16).toFixed(1) + ' ' + (-w * 1.05).toFixed(1) + ' ' + (len * 0.58).toFixed(1) + ' ' + (-w * 1.12).toFixed(1) + ' ' + len.toFixed(1) + ' ' + tipY.toFixed(1) +
+      ' C' + (len * 0.58).toFixed(1) + ' ' + (w * 0.86).toFixed(1) + ' ' + (len * 0.18).toFixed(1) + ' ' + (w * 0.95).toFixed(1) + ' 0 0 Z"/>' +
+      '<path class="leaf-rib" d="M4 -2 Q ' + (len * 0.5).toFixed(1) + ' ' + (-w * 0.5).toFixed(1) + ' ' + (len * 0.86).toFixed(1) + ' ' + (tipY + 2).toFixed(1) + '"/>';
+  }
+
+  function coinSVG(cx, cy, r) {
+    const id = 'coin' + (++svgSeq);
+    return '<defs><clipPath id="' + id + '"><circle cx="' + cx + '" cy="' + cy + '" r="' + r + '"/></clipPath></defs>' +
+      '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="url(#goldGrad)"/>' +
+      '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="#7a5510" stroke-opacity=".38" stroke-width="' + (r * 0.12).toFixed(2) + '"/>' +
+      '<circle class="coin-rim" cx="' + cx + '" cy="' + cy + '" r="' + (r * 0.63).toFixed(2) + '" fill="none" stroke="#fff" stroke-opacity=".38" stroke-width="' + (r * 0.12).toFixed(2) + '"/>' +
+      '<g clip-path="url(#' + id + ')">' +
+        '<ellipse class="coin-glint" cx="' + (cx - r * 0.18).toFixed(2) + '" cy="' + (cy - r * 0.62).toFixed(2) + '" rx="' + (r * 0.26).toFixed(2) + '" ry="' + (r * 0.8).toFixed(2) + '" fill="#fff" opacity="0" transform="rotate(-26 ' + cx + ' ' + cy + ')"/>' +
+      '</g>' +
+      '<ellipse cx="' + (cx - r * 0.34).toFixed(2) + '" cy="' + (cy - r * 0.4).toFixed(2) + '" rx="' + (r * 0.3).toFixed(2) + '" ry="' + (r * 0.17).toFixed(2) + '" fill="#fff" opacity=".45"/>';
+  }
+
+  function plantSVG(pct) {
+    const g01 = Math.max(0, Math.min(1, (Number(pct) || 0) / 100));
+    const frac = 0.16 + 0.84 * g01;
+    let leaves = '';
+    LEAVES.forEach(function (L) {
+      const p = stemPoint(L.t);
+      leaves += '<g class="leaf-pos" transform="translate(' + p.x.toFixed(1) + ' ' + p.y.toFixed(1) + ') rotate(' + L.tilt + ')' + (L.dir < 0 ? ' scale(-1 1)' : '') + '">' +
+        '<g class="plant-leaf" data-leaf="' + L.at + '" style="opacity:' + (g01 >= L.at ? 1 : 0) + '">' +
+        leafBody(L.len, L.wid, L.fill) + '</g></g>';
+    });
+    const bud = Math.max(0, Math.min(1, (g01 - 0.9) / 0.1));
+    return '<svg class="plant-svg" viewBox="0 0 300 300" aria-hidden="true">' +
+        '<defs>' + GOLD_DEFS + '</defs>' +
+        '<ellipse cx="150" cy="291" rx="64" ry="10" fill="#c9d3ce" opacity=".5"/>' +
+        '<g class="plant-sway">' +
+          '<path class="plant-stem" data-stem d="' + stemPath(frac) + '"/>' +
+          leaves +
+          '<g class="plant-bud" data-bud style="opacity:' + bud.toFixed(2) + '">' +
+            '<path d="M151 80 C143 74 142 64 149 58 C157 62 159 72 151 80 Z" fill="#2fae8f"/>' +
+            '<path d="M151 80 C159 75 161 65 155 58 C147 62 145 72 151 80 Z" fill="#e8b93a"/>' +
+          '</g>' +
+          '<g class="plant-coin" data-coin style="opacity:' + (g01 >= 1 ? 1 : 0) + '">' + coinSVG(151, 56, 25) + '</g>' +
+          '<g class="plant-spark">' +
+            '<circle cx="96" cy="66" r="4" fill="#eec24b"/>' +
+            '<circle cx="212" cy="88" r="3" fill="#22b394"/>' +
+            '<circle cx="198" cy="38" r="3.4" fill="#eec24b"/>' +
+            '<circle cx="102" cy="116" r="2.6" fill="#22b394"/>' +
+          '</g>' +
+          '<g class="plant-drop">' + coinSVG(206, 26, 10) + '</g>' +
+        '</g>' +
+      '</svg>';
+  }
+
+  /* ---------- the gold ingot: a mold that fills up as he pays ---------- */
+
+  const BAR_FRONT = 'M86 152 L214 152 L250 238 Q252 246 244 246 L56 246 Q48 246 50 238 Z';
+  const BAR_TOP = 'M86 152 L214 152 L226 136 Q228 132 223 132 L77 132 Q72 132 74 136 Z';
+  const BAR_BOT = 246;
+  const BAR_H = 96;
+
+  let svgSeq = 0;
+
+  const GOLD_DEFS = '<linearGradient id="goldGrad" x1="0" y1="0" x2="1" y2="1">' +
+    '<stop offset="0" stop-color="#ffe9a8"/><stop offset=".45" stop-color="#eec24b"/>' +
+    '<stop offset=".75" stop-color="#d9a521"/><stop offset="1" stop-color="#f3d36b"/></linearGradient>';
+
+  function handSVG() {
+    const skin = '#f3cdad';
+    const line = '#dda887';
+    return '<g class="hand-shape">' +
+        '<g fill="' + skin + '" stroke="' + line + '" stroke-width=".9" stroke-linejoin="round">' +
+          '<rect x="-11" y="-34" width="22" height="22" rx="9"/>' +
+          '<rect x="-16" y="-22" width="32" height="30" rx="13"/>' +
+          '<rect x="-15" y="2" width="7.2" height="20" rx="3.6"/>' +
+          '<rect x="-6.8" y="4" width="7.2" height="24" rx="3.6"/>' +
+          '<rect x="1.4" y="4" width="7.2" height="22" rx="3.6"/>' +
+          '<rect x="9.6" y="1" width="6.6" height="17" rx="3.3"/>' +
+          '<rect x="-25" y="-14" width="8" height="17" rx="4" transform="rotate(-28 -21 -5)"/>' +
+        '</g>' +
+        '<path d="M-15 8 Q-4 12 6 9" fill="none" stroke="' + line + '" stroke-width=".9" stroke-opacity=".7"/>' +
+      '</g>' +
+      '<g class="bar-coin">' + coinSVG(0, 38, 8.6) + '</g>';
+  }
+
+  function barSVG(pct) {
+    const g01 = Math.max(0, Math.min(1, (Number(pct) || 0) / 100));
+    const id = 'bar' + (++svgSeq);
+    const h = 9 + (BAR_H - 10) * g01;
+    const y = (BAR_BOT - h).toFixed(2);
+    return '<svg class="plant-svg bar-svg" viewBox="0 0 300 300" aria-hidden="true">' +
+        '<defs>' + GOLD_DEFS +
+          '<linearGradient id="' + id + 'g" x1="0" y1="0" x2="1" y2="0">' +
+            '<stop offset="0" stop-color="#c08d18"/><stop offset=".16" stop-color="#f0cf62"/>' +
+            '<stop offset=".4" stop-color="#ffeba9"/><stop offset=".62" stop-color="#efc74f"/>' +
+            '<stop offset=".86" stop-color="#c9931d"/><stop offset="1" stop-color="#a97c10"/>' +
+          '</linearGradient>' +
+          '<linearGradient id="' + id + 't" x1="0" y1="0" x2="0" y2="1">' +
+            '<stop offset="0" stop-color="#fff3c4"/><stop offset="1" stop-color="#e9be4a"/>' +
+          '</linearGradient>' +
+          '<clipPath id="' + id + 'c"><path d="' + BAR_FRONT + '"/></clipPath>' +
+        '</defs>' +
+        '<ellipse cx="150" cy="258" rx="88" ry="8" fill="#c9d3ce" opacity=".35"/>' +
+        '<path class="bar-ghost" d="' + BAR_TOP + '"/>' +
+        '<path class="bar-ghost" d="' + BAR_FRONT + '"/>' +
+        '<g clip-path="url(#' + id + 'c)">' +
+          '<rect class="bar-fill" data-bar-fill x="52" y="' + y + '" width="196" height="' + h.toFixed(2) + '" fill="url(#' + id + 'g)"/>' +
+          '<rect class="bar-gloss" x="122" y="118" width="10" height="140" fill="#fff" opacity=".2"/>' +
+          '<rect class="bar-lip" data-bar-lip x="46" y="' + (BAR_BOT - h).toFixed(2) + '" width="212" height="7" fill="#fff8d6" opacity=".8"/>' +
+          '<g class="bar-gleam"><rect x="-26" y="118" width="30" height="140" fill="#fff" opacity=".5"/></g>' +
+        '</g>' +
+        '<path class="bar-edge" d="' + BAR_FRONT + '"/>' +
+        '<path class="bar-edge" d="' + BAR_TOP + '"/>' +
+        '<path class="bar-top" data-bar-top d="' + BAR_TOP + '" fill="url(#' + id + 't)" style="opacity:' + (g01 >= 1 ? 1 : 0) + '"/>' +
+        '<text class="bar-mark" x="150" y="212" text-anchor="middle" style="opacity:' + (g01 >= 1 ? .55 : 0) + '">999.9</text>' +
+        '<g class="bar-hand" transform="translate(252 92) rotate(16)">' + handSVG() + '</g>' +
+        '<g class="bar-spark" style="opacity:' + (g01 >= 1 ? 1 : 0) + '">' +
+          '<circle cx="76" cy="128" r="4" fill="#eec24b"/>' +
+          '<circle cx="224" cy="112" r="3" fill="#f6d873"/>' +
+          '<circle cx="40" cy="186" r="2.8" fill="#eec24b"/>' +
+        '</g>' +
+      '</svg>';
+  }
+
+  /* ---------- the card around either visual ---------- */
+
   function goldCardHTML(g, s) {
     const pct = Math.round(s.pct);
-    const stage = MILESTONE_TEXT[milestoneOf(pct)];
+    const visual = visualOf(g);
+    const stage = labelsOf(visual)[milestoneOf(pct)];
     const wilt = wiltLevel(overdueDays(g));
-    return '<section class="gold-card' + (pct >= 100 ? ' full' : '') + (wilt ? ' wilt wilt-' + wilt : '') + '" id="goldCard" data-pct="' + pct + '">' +
+    return '<section class="gold-card v-' + visual + (pct >= 100 ? ' full' : '') + (wilt ? ' wilt wilt-' + wilt : '') + '" id="goldCard" data-pct="' + pct + '" data-visual="' + visual + '">' +
         '<div class="gold-head">' +
-          '<span class="gold-label">نبتتك بتكبر مع كل قسط</span>' +
+          '<span class="gold-label">' + (visual === 'gold' ? 'سبيكتك بتكبر مع كل قسط' : 'نبتتك بتكبر مع كل قسط') + '</span>' +
           '<b class="gold-pct" data-gold-pct>' + pct + '%</b>' +
         '</div>' +
-        '<div class="gold-stage" id="goldStage">' + plantSVG(pct) + '</div>' +
+        '<div class="gold-stage" id="goldStage">' + (visual === 'gold' ? barSVG(pct) : plantSVG(pct)) + '</div>' +
         '<div class="gold-foot">' +
           '<span data-gold-paid>' + esc(fmt(s.paid)) + ' من ' + esc(fmt(s.total)) + '</span>' +
           '<span class="gold-badge" data-gold-badge>' + esc(stage) + '</span>' +
         '</div>' +
-        (wilt ? '<p class="gold-wilt">النبتة عايزة قسطها</p>' : '') +
+        (wilt ? '<p class="gold-wilt">' + (visual === 'gold' ? 'السبيكة مستنية قسطها' : 'النبتة عايزة قسطها') + '</p>' : '') +
       '</section>';
+  }
+
+  function paintCard(card, pct) {
+    const g01 = Math.max(0, Math.min(1, (Number(pct) || 0) / 100));
+    if (card.getAttribute('data-visual') === 'gold') {
+      const fill = $('[data-bar-fill]', card);
+      const lip = $('[data-bar-lip]', card);
+      const h = 9 + (BAR_H - 10) * g01;
+      if (fill) {
+        fill.setAttribute('y', (BAR_BOT - h).toFixed(2));
+        fill.setAttribute('height', h.toFixed(2));
+      }
+      if (lip) lip.setAttribute('y', (BAR_BOT - h).toFixed(2));
+      const top = $('[data-bar-top]', card);
+      if (top) top.style.opacity = g01 >= 1 ? '1' : '0';
+      const mark = $('.bar-mark', card);
+      if (mark) mark.style.opacity = g01 >= 1 ? '0.5' : '0';
+      const spark = $('.bar-spark', card);
+      if (spark) spark.style.opacity = g01 >= 1 ? '1' : '0';
+      return;
+    }
+    const stem = $('[data-stem]', card);
+    if (stem) stem.setAttribute('d', stemPath(0.16 + 0.84 * g01));
+    Array.prototype.forEach.call(card.querySelectorAll('[data-leaf]'), function (lv) {
+      const at = Number(lv.getAttribute('data-leaf')) || 0;
+      lv.style.opacity = g01 >= at ? '1' : '0';
+    });
+    const bud = $('[data-bud]', card);
+    if (bud) bud.style.opacity = Math.max(0, Math.min(1, (g01 - 0.9) / 0.1)).toFixed(2);
+    const coin = $('[data-coin]', card);
+    if (coin) coin.style.opacity = g01 >= 1 ? '1' : '0';
+  }
+
+  let growRaf = 0;
+
+  function growTo(card, from, to) {
+    if (growRaf) { cancelAnimationFrame(growRaf); growRaf = 0; }
+    if (prefersReduced()) { paintCard(card, to); return; }
+    const start = (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+    const dur = 780;
+    function step(now) {
+      const k = Math.min(1, (now - start) / dur);
+      const e = 1 - Math.pow(1 - k, 3);
+      paintCard(card, from + (to - from) * e);
+      if (k < 1) growRaf = requestAnimationFrame(step);
+      else { growRaf = 0; paintCard(card, to); }
+    }
+    step(start);
+  }
+
+  function prefersReduced() {
+    try { return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
+    catch (e) { return false; }
   }
 
   function updateGold(g, s, opts) {
     const card = $('#goldCard');
     if (!card) return;
+    const visual = visualOf(g);
     const pct = Math.max(0, Math.min(100, s.pct));
     const pctInt = Math.round(pct);
-    const g01 = pct / 100;
+    const before = Number(card.getAttribute('data-pct')) || 0;
     card.setAttribute('data-pct', String(pctInt));
     card.classList.toggle('full', pctInt >= 100);
+
     const pctEl = $('[data-gold-pct]', card);
     if (pctEl) pctEl.textContent = pctInt + '%';
     const paidEl = $('[data-gold-paid]', card);
     if (paidEl) paidEl.textContent = fmt(s.paid) + ' من ' + fmt(s.total);
-    const stage = MILESTONE_TEXT[milestoneOf(pctInt)];
     const badge = $('[data-gold-badge]', card);
-    if (badge) badge.textContent = stage;
+    if (badge) badge.textContent = labelsOf(visual)[milestoneOf(pctInt)];
 
     const wilt = wiltLevel(overdueDays(g));
     card.classList.remove('wilt', 'wilt-1', 'wilt-2', 'wilt-3');
@@ -863,22 +1089,15 @@
     if (wilt && !wiltLine) {
       wiltLine = document.createElement('p');
       wiltLine.className = 'gold-wilt';
-      wiltLine.textContent = 'النبتة عايزة قسطها';
+      wiltLine.textContent = visual === 'gold' ? 'السبيكة مستنية قسطها' : 'النبتة عايزة قسطها';
       card.appendChild(wiltLine);
     } else if (!wilt && wiltLine) {
       wiltLine.remove();
     }
 
-    const stem = $('.plant-stem', card);
-    if (stem) stem.style.strokeDashoffset = String(r2(STEM_LEN * (1 - (0.1 + 0.9 * g01))));
-    Array.prototype.forEach.call(card.querySelectorAll('.plant-leaf'), function (lv) {
-      const at = Number(lv.getAttribute('data-at')) || 0;
-      lv.style.opacity = g01 >= at ? '1' : '0';
-    });
-    const bud = $('.plant-bud', card);
-    if (bud) bud.style.opacity = g01 >= 0.9 ? '1' : '0';
-    const coin = $('.plant-coin', card);
-    if (coin) coin.style.opacity = g01 >= 1 ? '1' : '0';
+    if (opts && opts.drop) growTo(card, before, pct);
+    else if (growRaf) { /* let a running growth finish */ }
+    else paintCard(card, pct);
 
     if (opts && opts.drop) {
       const stageEl = $('#goldStage');
@@ -893,9 +1112,96 @@
         void card.offsetWidth;
         card.classList.add('levelup');
         setTimeout(function () { card.classList.remove('levelup'); }, 1300);
-        toast(pctInt >= 100 ? 'مبروك! النبتة ثمرت 🪙' : 'تم ✓ ' + stage);
+        toast(pctInt >= 100 ? (visual === 'gold' ? 'مبروك! السبيكة كملت 🪙' : 'مبروك! النبتة ثمرت 🪙') : 'تم ✓ ' + labelsOf(visual)[milestoneOf(pctInt)]);
       }
     }
+  }
+
+
+  /* ================= month row colours ================= */
+
+  const PAID_PRESETS = [
+    { key: 'green', label: 'أخضر', bg: '#e4f2ee', ink: '#0e7c66' },
+    { key: 'gold', label: 'ذهبي', bg: '#fdf2cf', ink: '#8a6210' },
+    { key: 'blue', label: 'أزرق', bg: '#e7eefb', ink: '#2f5aa8' }
+  ];
+  const PAYOUT_PRESETS = [
+    { key: 'violet', label: 'بنفسجي', bg: '#f0eafa', ink: '#6b3fa0' },
+    { key: 'amber', label: 'برتقالي', bg: '#fbeede', ink: '#a05c12' },
+    { key: 'teal', label: 'تركواز', bg: '#e2f3f4', ink: '#0f6e74' },
+    { key: 'rose', label: 'وردي', bg: '#fbe8ed', ink: '#a83a55' }
+  ];
+
+  function toneFrom(key, presets, fallback) {
+    for (let i = 0; i < presets.length; i++) if (presets[i].key === key) return presets[i];
+    if (isHex(key)) {
+      const dark = relLuminance(key) > 0.62;
+      return { key: key, label: 'لوني', bg: mixHex(key, '#ffffff', 0.86), ink: dark ? mixHex(key, '#000000', 0.42) : key };
+    }
+    return presets[fallback];
+  }
+
+  function readRows() {
+    let raw = null;
+    try { raw = JSON.parse(localStorage.getItem(ROW_KEY) || 'null'); } catch (e) { raw = null; }
+    const o = raw && typeof raw === 'object' ? raw : {};
+    return {
+      paid: typeof o.paid === 'string' && o.paid ? o.paid : 'green',
+      payout: typeof o.payout === 'string' && o.payout ? o.payout : 'violet'
+    };
+  }
+
+  function writeRows(t) {
+    try { localStorage.setItem(ROW_KEY, JSON.stringify(t)); } catch (e) {}
+  }
+
+  function applyRows() {
+    const t = readRows();
+    const paid = toneFrom(t.paid, PAID_PRESETS, 0);
+    const pay = toneFrom(t.payout, PAYOUT_PRESETS, 0);
+    const root = document.documentElement;
+    root.style.setProperty('--row-paid-bg', paid.bg);
+    root.style.setProperty('--row-paid-ink', paid.ink);
+    root.style.setProperty('--row-paid-line', mixHex(paid.ink, '#ffffff', 0.8));
+    root.style.setProperty('--row-partial-bg', mixHex(paid.bg, '#ffffff', 0.6));
+    root.style.setProperty('--row-partial-line', mixHex(paid.ink, '#ffffff', 0.9));
+    root.style.setProperty('--row-payout-bg', pay.bg);
+    root.style.setProperty('--row-payout-ink', pay.ink);
+    root.style.setProperty('--row-payout-line', mixHex(pay.ink, '#ffffff', 0.82));
+  }
+
+  function buildRowPicks() {
+    const t = readRows();
+    const paidTone = toneFrom(t.paid, PAID_PRESETS, 0);
+    const payTone = toneFrom(t.payout, PAYOUT_PRESETS, 0);
+
+    const mk = function (box, list, current, onPick, customKey) {
+      box.innerHTML = '';
+      list.forEach(function (p) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'row-pick' + (p.key === current.key ? ' on' : '');
+        b.setAttribute('role', 'radio');
+        b.setAttribute('aria-checked', p.key === current.key ? 'true' : 'false');
+        b.innerHTML = '<i style="background:' + p.bg + ';border-color:' + p.ink + '"></i><span>' + p.label + '</span>';
+        b.addEventListener('click', function () { onPick(p.key); });
+        box.appendChild(b);
+      });
+      const lab = document.createElement('label');
+      lab.className = 'row-pick' + (current.label === 'لوني' ? ' on' : '');
+      lab.innerHTML = '<i style="background:' + current.bg + ';border-color:' + current.ink + '"></i><span>لون تاني</span>' +
+        '<input type="color" value="' + esc(current.label === 'لوني' ? current.ink : '#0e7c66') + '" aria-label="لون مخصص">';
+      const inp = lab.querySelector('input');
+      inp.addEventListener('input', function () { onPick(inp.value); });
+      box.appendChild(lab);
+    };
+
+    mk($('#rowPaidPicks'), PAID_PRESETS, paidTone, function (key) {
+      const cur = readRows(); cur.paid = key; writeRows(cur); applyRows(); buildRowPicks();
+    });
+    mk($('#rowPayoutPicks'), PAYOUT_PRESETS, payTone, function (key) {
+      const cur = readRows(); cur.payout = key; writeRows(cur); applyRows(); buildRowPicks();
+    });
   }
 
   /* ================= detail ================= */
@@ -942,7 +1248,7 @@
       const amt = amountForMonth(g, i);
 
       const row = document.createElement('div');
-      row.className = 'mrow' + (isPayout ? ' is-payout' : '');
+      row.className = 'mrow' + (st.key === 'paid' ? ' paid' : (st.key === 'partial' ? ' partial' : '')) + (isPayout ? ' is-payout' : '');
       row.setAttribute('data-m', String(i));
       row.innerHTML =
         '<div class="mrow-head">' +
@@ -1040,6 +1346,8 @@
       chip.className = 'chip ' + st.key;
       chip.textContent = st.label;
     }
+    row.classList.toggle('paid', st.key === 'paid');
+    row.classList.toggle('partial', st.key === 'partial');
   }
 
   function updateSummary(g) {
@@ -1141,6 +1449,8 @@
     buildSwatches();
     draftIcon = g ? (g.icon || '') : '';
     buildIcons();
+    draftVisual = g ? visualOf(g) : 'plant';
+    renderVisualUI();
 
     draftMode = g ? g.mode : 'fixed';
     draftInc = g && g.increase ? { type: g.increase.type, value: g.increase.value } : { type: 'pct', value: 0 };
@@ -1191,6 +1501,15 @@
   let draftYears = {};
   let draftRemind = false;
   let draftIcon = '';
+  let draftVisual = 'plant';
+
+  function renderVisualUI() {
+    Array.prototype.forEach.call(document.querySelectorAll('#fVisual button'), function (b) {
+      const on = b.getAttribute('data-visual') === draftVisual;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+  }
 
   function renderRemindUI() {
     const sw = $('#remindToggle');
@@ -1364,6 +1683,7 @@
       saved.remindOn = remindOn;
       saved.remindDay = remindDay;
       saved.icon = draftIcon;
+      saved.visual = draftVisual;
     } else {
       saved = normalizeGroup({
         id: uid(),
@@ -1380,6 +1700,7 @@
         years: years,
         remindOn: remindOn,
         remindDay: remindDay,
+        visual: draftVisual,
         createdAt: Date.now(),
         payments: {}
       });
@@ -2028,6 +2349,7 @@
 
   function openSettings() {
     refreshLockUI();
+    buildRowPicks();
     $('#typeChooser').hidden = true;
     $('#settingsBackdrop').hidden = false;
     $('#settingsSheet').hidden = false;
@@ -2104,6 +2426,12 @@
           }
         }
         renderModeUI();
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('#fVisual button'), function (b) {
+      b.addEventListener('click', function () {
+        draftVisual = b.getAttribute('data-visual');
+        renderVisualUI();
       });
     });
     Array.prototype.forEach.call(document.querySelectorAll('#fIncType button'), function (b) {
