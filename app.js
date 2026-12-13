@@ -5,9 +5,16 @@
   /* ================= constants ================= */
 
   const STORE_KEY = 'jam3iya.v1';
+  const LOCK_KEY = 'jam3iya.lock.v1';
+  const GUARD_KEY = 'jam3iya.lock.guard.v1';
   const DEFAULT_COLOR = '#e6f2ef';
   const PALETTE = ['#e6f2ef', '#e3eefc', '#f8efdf', '#fbe8ec', '#efeafb', '#e9f1e4', '#0e7c66', '#16324f'];
   const MAX_MONTHS = 240;
+  const MONTHS_PER_YEAR = 12;
+  const MAX_YEARS = Math.ceil(MAX_MONTHS / MONTHS_PER_YEAR);
+  const PIN_LEN = 4;
+  const PATTERN_MIN = 4;
+  const LOCK_ITER = 120000;
 
   const numberFmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
   const monthFmt = new Intl.DateTimeFormat('ar-EG', { month: 'long', year: 'numeric', timeZone: 'UTC', numberingSystem: 'latn' });
@@ -81,6 +88,7 @@
     '--danger-soft': '#fdf3f2',
     '--danger-line': '#f0d5d2',
     '--sheet-bg': '#ffffff',
+    '--hand': '#c98d5b',
     '--shadow': '0 1px 2px rgba(16,40,34,.06), 0 6px 18px rgba(16,40,34,.05)'
   };
 
@@ -101,6 +109,7 @@
     '--danger': '#ffa79d',
     '--danger-soft': 'rgba(255,167,157,.14)',
     '--danger-line': 'rgba(255,167,157,.34)',
+    '--hand': '#d9a479',
     '--shadow': '0 1px 2px rgba(0,0,0,.28), 0 8px 22px rgba(0,0,0,.20)'
   };
 
@@ -178,6 +187,24 @@
     const months = Math.min(MAX_MONTHS, Math.max(1, parseInt(g.months, 10) || 1));
     let payout = parseInt(g.payout, 10);
     if (!(payout >= 1 && payout <= months)) payout = 0;
+    let remindDay = parseInt(g.remindDay, 10);
+    if (!(remindDay >= 1 && remindDay <= 28)) remindDay = 1;
+
+    const mode = g.mode === 'yearly' || g.mode === 'custom' ? g.mode : 'fixed';
+    const incRaw = g.increase && typeof g.increase === 'object' ? g.increase : {};
+    const incType = incRaw.type === 'amt' ? 'amt' : 'pct';
+    let incValue = Math.max(0, r2(incRaw.value));
+    if (incType === 'pct' && incValue > 100) incValue = 100;
+
+    const years = {};
+    if (g.years && typeof g.years === 'object') {
+      Object.keys(g.years).forEach(function (k) {
+        const idx = parseInt(k, 10);
+        const v = Number(g.years[k]);
+        if (idx >= 1 && idx <= MAX_YEARS && isFinite(v) && v > 0) years[String(idx)] = r2(v);
+      });
+    }
+
     return {
       id: typeof g.id === 'string' && g.id ? g.id : uid(),
       name: String(g.name || 'جمعية').slice(0, 40),
@@ -186,6 +213,11 @@
       amount: Math.max(0, r2(g.amount)),
       months: months,
       payout: payout,
+      mode: mode,
+      increase: { type: incType, value: incValue },
+      years: years,
+      remindOn: !!g.remindOn,
+      remindDay: remindDay,
       note: String(g.note || '').slice(0, 200),
       createdAt: Number(g.createdAt) || Date.now(),
       payments: payments
@@ -223,16 +255,55 @@
 
   /* ================= calculations ================= */
 
+  function yearIndex(i) { return Math.floor((i - 1) / MONTHS_PER_YEAR) + 1; }
+
+  function amountForMonth(g, i) {
+    const y = yearIndex(i);
+    if (g.mode === 'yearly') {
+      const base = r2(g.amount);
+      const inc = g.increase || { type: 'pct', value: 0 };
+      if (!(inc.value > 0)) return base;
+      if (inc.type === 'amt') return Math.max(0, r2(base + inc.value * (y - 1)));
+      return Math.max(0, r2(base * Math.pow(1 + inc.value / 100, y - 1)));
+    }
+    if (g.mode === 'custom') {
+      const v = Number(g.years && g.years[String(y)]);
+      if (isFinite(v) && v > 0) return r2(v);
+      return r2(g.amount);
+    }
+    return r2(g.amount);
+  }
+
+  function yearAmounts(g) {
+    const n = Math.min(MAX_YEARS, Math.ceil(g.months / MONTHS_PER_YEAR));
+    const out = [];
+    for (let y = 1; y <= n; y++) {
+      out.push({
+        year: y,
+        amount: amountForMonth(g, (y - 1) * MONTHS_PER_YEAR + 1),
+        months: Math.min(MONTHS_PER_YEAR, g.months - (y - 1) * MONTHS_PER_YEAR)
+      });
+    }
+    return out;
+  }
+
   function stats(g) {
-    let paid = 0, paidMonths = 0, nextMonth = 0;
+    let paid = 0, paidMonths = 0, nextMonth = 0, total = 0, minAmt = Infinity, maxAmt = 0;
     for (let i = 1; i <= g.months; i++) {
+      const amt = amountForMonth(g, i);
+      total += amt;
+      if (amt > 0) {
+        if (amt < minAmt) minAmt = amt;
+        if (amt > maxAmt) maxAmt = amt;
+      }
       const p = r2(g.payments[String(i)] || 0);
       paid += p;
-      if (g.amount > 0 && p >= g.amount - 0.005) paidMonths++;
+      if (amt > 0 && p >= amt - 0.005) paidMonths++;
       else if (!nextMonth) nextMonth = i;
     }
     paid = r2(paid);
-    const total = r2(g.amount * g.months);
+    total = r2(total);
+    if (!isFinite(minAmt)) minAmt = 0;
     return {
       total: total,
       paid: paid,
@@ -241,13 +312,19 @@
       monthsLeft: g.months - paidMonths,
       payoutDate: g.payout ? addMonthsISO(g.start, g.payout - 1) : '',
       nextMonth: nextMonth,
-      nextDate: nextMonth ? addMonthsISO(g.start, nextMonth - 1) : ''
+      nextDate: nextMonth ? addMonthsISO(g.start, nextMonth - 1) : '',
+      nextAmount: nextMonth ? amountForMonth(g, nextMonth) : 0,
+      minAmount: minAmt,
+      maxAmount: maxAmt,
+      varies: r2(maxAmt - minAmt) > 0.005,
+      pct: total > 0 ? Math.max(0, Math.min(100, (paid / total) * 100)) : 0
     };
   }
 
   function monthStatus(g, i) {
+    const amt = amountForMonth(g, i);
     const p = r2(g.payments[String(i)] || 0);
-    if (g.amount > 0 && p >= g.amount - 0.005) return { key: 'paid', label: 'مدفوع' };
+    if (amt > 0 && p >= amt - 0.005) return { key: 'paid', label: 'مدفوع' };
     if (p > 0) return { key: 'partial', label: 'ناقص' };
     return { key: 'unpaid', label: 'لم يُسدد' };
   }
@@ -257,7 +334,9 @@
   function route() {
     const h = (location.hash || '').replace(/^#/, '');
     const m = /^\/g\/([A-Za-z0-9_-]+)$/.exec(h);
-    return m ? { view: 'detail', id: m[1] } : { view: 'home' };
+    if (m) return { view: 'detail', id: m[1] };
+    if (h === '/cal') return { view: 'cal' };
+    return { view: 'home' };
   }
 
   function render() {
@@ -266,6 +345,8 @@
       const g = getGroup(r.id);
       if (!g) { location.hash = '#/'; return; }
       showDetail(g);
+    } else if (r.view === 'cal') {
+      showCal();
     } else {
       showHome();
     }
@@ -274,20 +355,40 @@
   function showHome() {
     currentId = null;
     $('#viewDetail').hidden = true;
+    $('#viewCal').hidden = true;
     $('#viewHome').hidden = false;
     applyTheme(null);
     document.title = 'جمعياتي';
     renderList();
+    renderBanner();
     window.scrollTo(0, 0);
   }
 
   function showDetail(g) {
     currentId = g.id;
     $('#viewHome').hidden = true;
+    $('#viewCal').hidden = true;
     $('#viewDetail').hidden = false;
     applyTheme(g.color);
     document.title = g.name + ' — جمعياتي';
     renderDetail(g);
+    window.scrollTo(0, 0);
+  }
+
+  function showCal() {
+    currentId = null;
+    $('#viewHome').hidden = true;
+    $('#viewDetail').hidden = true;
+    $('#viewCal').hidden = false;
+    applyTheme(null);
+    document.title = 'التقويم — جمعياتي';
+    if (!calInit) {
+      const n = new Date();
+      calY = n.getFullYear();
+      calM = n.getMonth() + 1;
+      calInit = true;
+    }
+    renderCalendar();
     window.scrollTo(0, 0);
   }
 
@@ -328,7 +429,9 @@
           '</span>' +
           (g.payout ? '<span class="card-payout">الاستلام ' + esc(fmtMonthYear(s.payoutDate)) + '</span>' : '') +
         '</div>' +
-        '<div class="card-meta">' + esc(fmt(g.amount)) + ' × ' + g.months + ' شهر</div>' +
+        '<div class="card-meta">' + (s.varies
+          ? 'من ' + esc(fmt(s.minAmount)) + ' لـ ' + esc(fmt(s.maxAmount)) + ' × ' + g.months + ' شهر'
+          : esc(fmt(g.amount)) + ' × ' + g.months + ' شهر') + '</div>' +
         '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
         '<div class="card-row"><span>المدفوع <b>' + esc(fmt(s.paid)) + '</b> من <b>' + esc(fmt(s.total)) + '</b></span></div>' +
         '<div class="card-next' + (s.nextMonth ? '' : ' done') + '">' + esc(nextLine) + '</div>';
@@ -338,10 +441,310 @@
     });
   }
 
+  /* ================= reminders ================= */
+
+  function reminderItems(today) {
+    const t = parseISO(today);
+    if (!t) return [];
+    const todayTime = Date.UTC(t.y, t.m - 1, t.d);
+    const out = [];
+    state.groups.forEach(function (g) {
+      if (!g.remindOn) return;
+      for (let i = 1; i <= g.months; i++) {
+        const amt = amountForMonth(g, i);
+        const paid = r2(g.payments[String(i)] || 0);
+        if (!(amt > 0) || paid >= amt - 0.005) continue;
+        const due = addMonthsISO(g.start, i - 1);
+        const p = parseISO(due);
+        if (!p) continue;
+        const dim = daysInMonth(p.y, p.m);
+        const remindTime = Date.UTC(p.y, p.m - 1, Math.min(g.remindDay, dim));
+        const dueTime = Date.UTC(p.y, p.m - 1, p.d);
+        const sinceRemind = Math.round((todayTime - remindTime) / 86400000);
+        const untilDue = Math.round((dueTime - todayTime) / 86400000);
+        const dueNow = sinceRemind >= 0 && sinceRemind <= 10;
+        const soon = untilDue >= 0 && untilDue <= 7;
+        if (dueNow || soon) {
+          out.push({ g: g, i: i, amount: amt, paid: paid, due: due, late: untilDue < 0 });
+          break;
+        }
+      }
+    });
+    return out;
+  }
+
+  function renderBanner() {
+    const box = $('#reminderBanner');
+    const list = reminderItems(todayISO());
+    if (!list.length) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    let html = '<div class="bn-head">تذكير السداد</div>';
+    list.slice(0, 3).forEach(function (it) {
+      html += '<button type="button" class="bn-item" data-g="' + esc(it.g.id) + '">' +
+        '<span class="dot" style="background:' + esc(it.g.color) + '"></span>' +
+        '<span class="bn-text"><b>' + esc(it.g.name) + '</b> — الشهر ' + it.i + ' · ' + esc(fmt(it.amount)) + '</span>' +
+        '<span class="chip ' + (it.late ? 'partial' : 'unpaid') + '">' + (it.late ? 'متأخر' : 'مستحق') + '</span>' +
+        '</button>';
+    });
+    if (list.length > 3) html += '<div class="bn-more">و ' + (list.length - 3) + ' كمان</div>';
+    box.innerHTML = html;
+    box.hidden = false;
+    Array.prototype.forEach.call(box.querySelectorAll('.bn-item'), function (b) {
+      b.addEventListener('click', function () { location.hash = '#/g/' + b.getAttribute('data-g'); });
+    });
+  }
+
+  function notifyDue() {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const list = reminderItems(todayISO());
+    if (!list.length) return;
+    const sig = list.map(function (x) { return x.g.id + ':' + x.i; }).join(',');
+    const key = 'jam3iya.notify.v1';
+    let prev = {};
+    try { prev = JSON.parse(localStorage.getItem(key) || '{}'); } catch (e) {}
+    if (prev.sig === sig && prev.date === todayISO()) return;
+    try {
+      new Notification('جمعياتي — تذكير سداد', {
+        body: list.slice(0, 3).map(function (x) { return x.g.name + ': ' + fmt(x.amount); }).join(' • '),
+        tag: 'jam3iya-due',
+        icon: 'icons/icon-192.png'
+      });
+      localStorage.setItem(key, JSON.stringify({ sig: sig, date: todayISO() }));
+    } catch (e) {}
+  }
+
+  function askNotifyPermission() {
+    if (!('Notification' in window)) return;
+    if (Notification.permission !== 'default') return;
+    try {
+      const p = Notification.requestPermission();
+      if (p && p.then) p.then(function () {}).catch(function () {});
+    } catch (e) {}
+  }
+
+  /* ================= calendar ================= */
+
+  let calY = 0, calM = 0, calInit = false, calSel = '';
+  const CAL_WEEK = ['س', 'ح', 'ن', 'ث', 'ر', 'خ', 'ج'];
+
+  function monthItems(y, m) {
+    const map = {};
+    state.groups.forEach(function (g) {
+      for (let i = 1; i <= g.months; i++) {
+        const iso = addMonthsISO(g.start, i - 1);
+        const p = parseISO(iso);
+        if (!p || p.y !== y || p.m !== m) continue;
+        const amt = amountForMonth(g, i);
+        const paid = r2(g.payments[String(i)] || 0);
+        (map[iso] = map[iso] || []).push({
+          g: g,
+          i: i,
+          amount: amt,
+          paid: paid,
+          st: monthStatus(g, i),
+          payout: g.payout === i
+        });
+      }
+    });
+    return map;
+  }
+
+  function renderCalendar() {
+    $('#calWeek').innerHTML = CAL_WEEK.map(function (d) { return '<span>' + d + '</span>'; }).join('');
+    $('#calTitle').textContent = monthFmt.format(new Date(Date.UTC(calY, calM - 1, 1)));
+
+    const dim = daysInMonth(calY, calM);
+    const offset = (new Date(Date.UTC(calY, calM - 1, 1)).getUTCDay() + 1) % 7;
+    const items = monthItems(calY, calM);
+    const today = todayISO();
+
+    let html = '';
+    for (let k = 0; k < offset; k++) html += '<span class="cal-cell blank"></span>';
+    for (let d = 1; d <= dim; d++) {
+      const iso = isoDate(calY, calM, d);
+      const list = items[iso] || [];
+      const allPaid = list.length > 0 && list.every(function (x) { return x.st.key === 'paid'; });
+      const isPayout = list.some(function (x) { return x.payout; });
+      const cls = ['cal-cell'];
+      if (list.length) cls.push(allPaid ? 'paid' : 'due');
+      if (isPayout) cls.push('payout');
+      if (iso === today) cls.push('today');
+      if (iso === calSel) cls.push('sel');
+      let dots = '';
+      if (list.length) {
+        dots = '<span class="cal-dots">' + list.slice(0, 3).map(function (x) {
+          return '<i class="' + (x.st.key === 'paid' ? 'paid' : (x.payout ? 'payout' : 'due')) + '"></i>';
+        }).join('') + '</span>';
+      }
+      html += '<button type="button" class="' + cls.join(' ') + '" data-date="' + iso + '">' +
+        '<span class="cal-num">' + d + '</span>' + dots + '</button>';
+    }
+    $('#calGrid').innerHTML = html;
+
+    Array.prototype.forEach.call($('#calGrid').querySelectorAll('button[data-date]'), function (b) {
+      b.addEventListener('click', function () {
+        calSel = b.getAttribute('data-date');
+        renderCalendar();
+      });
+    });
+
+    renderCalDay(items);
+  }
+
+  function renderCalDay(items) {
+    const box = $('#calDay');
+    if (!calSel) { box.hidden = true; box.innerHTML = ''; return; }
+    const p = parseISO(calSel);
+    if (!p) { box.hidden = true; return; }
+    const list = items[calSel] || [];
+    let html = '<div class="cal-day-head">' + esc(dayFmt.format(new Date(Date.UTC(p.y, p.m - 1, p.d)))) + '</div>';
+    if (!list.length) {
+      html += '<p class="cal-empty">مفيش أقساط في اليوم ده.</p>';
+    } else {
+      list.forEach(function (x) {
+        html += '<div class="cal-item">' +
+          '<span class="dot" style="background:' + esc(x.g.color) + '"></span>' +
+          '<span class="ci-text"><b>' + esc(x.g.name) + '</b> · الشهر ' + x.i +
+            (x.payout ? ' · <em>شهر الاستلام</em>' : '') + '</span>' +
+          '<span class="ci-amt">' + esc(fmt(x.amount)) + '</span>' +
+          '<span class="chip ' + x.st.key + '">' + x.st.label + '</span>' +
+          '</div>';
+      });
+    }
+    box.innerHTML = html;
+    box.hidden = false;
+  }
+
+  /* ================= gold bar progress ================= */
+
+  const BAR_PATH = 'M 44 158 L 68 46 Q 70 36 80 36 L 220 36 Q 230 36 232 46 L 256 158 Q 258 168 248 168 L 52 168 Q 42 168 44 158 Z';
+  const BAR_TOP = 36;
+  const BAR_H = 132;
+  const MILESTONE_TEXT = ['لسه فاضية', 'ربع السبيكة', 'نص السبيكة', 'قربت تخلص', 'السبيكة كاملة'];
+
+  let lastPct = 0;
+
+  function milestoneOf(pct) {
+    if (pct >= 100) return 4;
+    if (pct >= 75) return 3;
+    if (pct >= 50) return 2;
+    if (pct >= 25) return 1;
+    return 0;
+  }
+
+  function coinSVG(cx, cy) {
+    return '<circle cx="' + cx + '" cy="' + cy + '" r="9.5" fill="url(#gCoin)"/>' +
+      '<circle cx="' + cx + '" cy="' + cy + '" r="9.5" fill="none" stroke="#7a5510" stroke-opacity=".4" stroke-width="1"/>' +
+      '<ellipse cx="' + (cx - 2) + '" cy="' + (cy - 3) + '" rx="3.6" ry="2" fill="#fff" opacity=".4"/>';
+  }
+
+  function handSVG() {
+    return '<g class="hand-shape">' +
+      '<rect x="-4" y="16" width="28" height="28" rx="11"/>' +
+      '<ellipse cx="8" cy="30" rx="20" ry="16"/>' +
+      '<rect x="-28" y="13" width="32" height="9.5" rx="4.8"/>' +
+      '<rect x="-32" y="24" width="34" height="9.5" rx="4.8"/>' +
+      '<rect x="-28" y="35" width="30" height="9.5" rx="4.8"/>' +
+      '<rect x="-20" y="45" width="24" height="8.5" rx="4.2"/>' +
+      '<rect x="-2" y="4" width="22" height="9.5" rx="4.8" transform="rotate(-18 9 9)"/>' +
+      '</g>';
+  }
+
+  function goldSVG(pct) {
+    const off = r2(BAR_H * (1 - pct / 100));
+    return '<svg class="gold-svg" viewBox="0 0 300 200" aria-hidden="true">' +
+        '<defs>' +
+          '<linearGradient id="gGold" x1="0" y1="0" x2=".3" y2="1">' +
+            '<stop offset="0" stop-color="#ffe9a8"/>' +
+            '<stop offset=".5" stop-color="#eec24b"/>' +
+            '<stop offset="1" stop-color="#a9790f"/>' +
+          '</linearGradient>' +
+          '<linearGradient id="gTop" x1="0" y1="0" x2="0" y2="1">' +
+            '<stop offset="0" stop-color="#fff7d2"/>' +
+            '<stop offset="1" stop-color="#f3cd63"/>' +
+          '</linearGradient>' +
+          '<linearGradient id="gCoin" x1="0" y1="0" x2="1" y2="1">' +
+            '<stop offset="0" stop-color="#ffeeb0"/>' +
+            '<stop offset="1" stop-color="#c9971c"/>' +
+          '</linearGradient>' +
+          '<pattern id="gSeam" width="10" height="14" patternUnits="userSpaceOnUse">' +
+            '<line x1="0" y1="13.5" x2="10" y2="13.5" stroke="#8a6210" stroke-opacity=".16" stroke-width="1"/>' +
+          '</pattern>' +
+          '<clipPath id="gClip"><path d="' + BAR_PATH + '"/></clipPath>' +
+        '</defs>' +
+        '<ellipse cx="150" cy="176" rx="96" ry="7" fill="currentColor" opacity=".07"/>' +
+        '<g class="gold-hand" transform="translate(240,4) rotate(16)">' + handSVG() + '</g>' +
+        '<g class="gold-coin">' + coinSVG(196, 21) + '</g>' +
+        '<path class="gold-mold" d="' + BAR_PATH + '"/>' +
+        '<g clip-path="url(#gClip)">' +
+          '<g class="bar-fill" style="transform:translateY(' + off + 'px)">' +
+            '<rect x="0" y="' + BAR_TOP + '" width="300" height="' + BAR_H + '" fill="url(#gGold)"/>' +
+            '<rect x="0" y="' + BAR_TOP + '" width="300" height="' + BAR_H + '" fill="url(#gSeam)"/>' +
+            '<rect x="0" y="' + BAR_TOP + '" width="300" height="5" fill="url(#gTop)" opacity=".95"/>' +
+          '</g>' +
+          '<rect class="bar-gleam" x="-140" y="0" width="70" height="200" fill="#fff" opacity="0"/>' +
+        '</g>' +
+        '<circle class="gold-ripple" cx="196" cy="124" r="7" fill="none"/>' +
+      '</svg>';
+  }
+
+  function goldCardHTML(g, s) {
+    const pct = Math.round(s.pct);
+    return '<section class="gold-card' + (pct >= 100 ? ' full' : '') + '" id="goldCard" data-pct="' + pct + '">' +
+        '<div class="gold-head">' +
+          '<span class="gold-label">السبيكة بتتكوّن</span>' +
+          '<b class="gold-pct" data-gold-pct>' + pct + '%</b>' +
+        '</div>' +
+        '<div class="gold-stage" id="goldStage">' + goldSVG(pct) + '</div>' +
+        '<div class="gold-foot">' +
+          '<span data-gold-paid>' + esc(fmt(s.paid)) + ' من ' + esc(fmt(s.total)) + '</span>' +
+          '<span class="gold-badge" data-gold-badge>' + MILESTONE_TEXT[milestoneOf(pct)] + '</span>' +
+        '</div>' +
+      '</section>';
+  }
+
+  function updateGold(g, s, opts) {
+    const card = $('#goldCard');
+    if (!card) return;
+    const pct = Math.max(0, Math.min(100, s.pct));
+    const pctInt = Math.round(pct);
+    card.setAttribute('data-pct', String(pctInt));
+    card.classList.toggle('full', pctInt >= 100);
+    const pctEl = $('[data-gold-pct]', card);
+    if (pctEl) pctEl.textContent = pctInt + '%';
+    const paidEl = $('[data-gold-paid]', card);
+    if (paidEl) paidEl.textContent = fmt(s.paid) + ' من ' + fmt(s.total);
+    const badge = $('[data-gold-badge]', card);
+    if (badge) badge.textContent = MILESTONE_TEXT[milestoneOf(pctInt)];
+    const fill = $('.bar-fill', card);
+    if (fill) fill.style.transform = 'translateY(' + r2(BAR_H * (1 - pct / 100)) + 'px)';
+
+    if (opts && opts.drop) {
+      const stage = $('#goldStage');
+      if (stage) {
+        stage.classList.remove('drop');
+        void stage.offsetWidth;
+        stage.classList.add('drop');
+        setTimeout(function () { stage.classList.remove('drop'); }, 1000);
+      }
+      if (opts.levelUp) {
+        card.classList.remove('levelup');
+        void card.offsetWidth;
+        card.classList.add('levelup');
+        setTimeout(function () { card.classList.remove('levelup'); }, 1300);
+        toast('تم ✓ ' + MILESTONE_TEXT[milestoneOf(pctInt)]);
+      }
+    }
+  }
+
   /* ================= detail ================= */
 
   function renderDetail(g) {
     const s = stats(g);
+    lastPct = Math.round(s.pct);
     $('#detailTitle').textContent = g.name;
 
     let html = '<section class="summary">' +
@@ -352,6 +755,12 @@
       '<div class="sum-item"><span class="sum-label">شهور متبقية</span><span class="sum-value" data-sum="monthsLeft">' + s.monthsLeft + '</span></div>' +
       '<div class="sum-item"><span class="sum-label">تاريخ الاستلام</span><span class="sum-value" data-sum="payout">' + esc(s.payoutDate ? fmtMonthYear(s.payoutDate) : 'لم يُحدد') + '</span></div>' +
       '</section>';
+
+    if (s.varies) {
+      html += '<p class="sum-hint">القسط مش ثابت: بيبدأ من ' + esc(fmt(s.minAmount)) + ' ويوصل لـ ' + esc(fmt(s.maxAmount)) + ' في الشهر. الإجمالي فوق محسوب على كل شهر بقسطه.</p>';
+    }
+
+    html += goldCardHTML(g, s);
 
     if (g.note) html += '<div class="note">' + esc(g.note) + '</div>';
 
@@ -372,6 +781,7 @@
       const paid = r2(g.payments[String(i)] || 0);
       const st = monthStatus(g, i);
       const isPayout = g.payout === i;
+      const amt = amountForMonth(g, i);
 
       const row = document.createElement('div');
       row.className = 'mrow' + (isPayout ? ' is-payout' : '');
@@ -388,11 +798,11 @@
           '</div>' +
         '</div>' +
         '<div class="mrow-bottom">' +
-          '<div class="stat"><span>القسط</span><b>' + esc(fmt(g.amount)) + '</b></div>' +
+          '<div class="stat"><span>القسط</span><b>' + esc(fmt(amt)) + '</b></div>' +
           '<label class="paid-box"><span>المدفوع</span>' +
             '<input type="number" inputmode="decimal" min="0" step="any" value="' + (paid ? paid : '') + '" placeholder="0" data-month="' + i + '" aria-label="المدفوع في الشهر ' + i + '">' +
           '</label>' +
-          '<div class="stat end"><span>المتبقي</span><b>' + esc(fmt(Math.max(0, r2(g.amount - paid)))) + '</b></div>' +
+          '<div class="stat end"><span>المتبقي</span><b>' + esc(fmt(Math.max(0, r2(amt - paid)))) + '</b></div>' +
         '</div>';
 
       frag.appendChild(row);
@@ -430,6 +840,14 @@
     const input = e.target;
     if (!input || input.tagName !== 'INPUT' || !input.hasAttribute('data-month')) return;
     saveNow();
+
+    const g = getGroup(currentId);
+    if (!g) return;
+    const s = stats(g);
+    const nowPct = Math.round(s.pct);
+    const levelUp = milestoneOf(nowPct) > milestoneOf(lastPct);
+    lastPct = nowPct;
+    updateGold(g, s, { drop: true, levelUp: levelUp });
   }
 
   function updateRow(g, i) {
@@ -439,7 +857,7 @@
     const st = monthStatus(g, i);
 
     const rem = $('.stat.end b', row);
-    if (rem) rem.textContent = fmt(Math.max(0, r2(g.amount - paid)));
+    if (rem) rem.textContent = fmt(Math.max(0, r2(amountForMonth(g, i) - paid)));
 
     const chip = $('.chip:not(.payout)', row);
     if (chip) {
@@ -460,6 +878,7 @@
     set('paidMonths', String(s.paidMonths));
     set('monthsLeft', String(s.monthsLeft));
     set('payout', s.payoutDate ? fmtMonthYear(s.payoutDate) : 'لم يُحدد');
+    updateGold(g, s, null);
   }
 
   /* ================= sheet / form ================= */
@@ -525,6 +944,18 @@
     $('#fNote').value = g ? g.note : '';
     draftColor = g ? g.color : PALETTE[state.groups.length % PALETTE.length];
     buildSwatches();
+
+    draftMode = g ? g.mode : 'fixed';
+    draftInc = g && g.increase ? { type: g.increase.type, value: g.increase.value } : { type: 'pct', value: 0 };
+    draftYears = {};
+    if (g && g.mode === 'custom') {
+      yearAmounts(g).forEach(function (y) { draftYears[String(y.year)] = y.amount; });
+    }
+    $('#fIncValue').value = draftInc.value ? draftInc.value : '';
+    draftRemind = g ? !!g.remindOn : false;
+    $('#fRemindDay').value = String(g && g.remindDay ? g.remindDay : 1);
+    renderRemindUI();
+    renderModeUI();
     $('#fPayout').innerHTML = payoutOptions($('#fStart').value, Math.max(1, parseInt($('#fMonths').value, 10) || 1), g ? g.payout : 0);
     $('#deleteBtn').hidden = !g;
     $('#formError').hidden = true;
@@ -556,6 +987,122 @@
     $('#fPayout').innerHTML = payoutOptions(start, months, prev);
   }
 
+  /* ---------- installment mode (fixed / yearly / custom) ---------- */
+
+  let draftMode = 'fixed';
+  let draftInc = { type: 'pct', value: 0 };
+  let draftYears = {};
+  let draftRemind = false;
+
+  function renderRemindUI() {
+    const sw = $('#remindToggle');
+    sw.setAttribute('aria-checked', draftRemind ? 'true' : 'false');
+    sw.classList.toggle('on', draftRemind);
+    $('#remindState').textContent = draftRemind ? 'مفعّل' : 'مقفول';
+    $('#remindDayWrap').hidden = !draftRemind;
+  }
+
+  function monthsFromForm() {
+    const m = parseInt($('#fMonths').value, 10);
+    return Math.min(MAX_MONTHS, Math.max(1, isFinite(m) ? m : 1));
+  }
+
+  function captureYears() {
+    Array.prototype.forEach.call(document.querySelectorAll('#fYearInputs input[data-year]'), function (inp) {
+      const v = Number(inp.value);
+      if (isFinite(v) && v > 0) draftYears[inp.getAttribute('data-year')] = r2(v);
+    });
+  }
+
+  function renderModeUI() {
+    Array.prototype.forEach.call(document.querySelectorAll('#fMode button'), function (b) {
+      const on = b.getAttribute('data-mode') === draftMode;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('#fIncType button'), function (b) {
+      const on = b.getAttribute('data-inc') === draftInc.type;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+
+    $('#fYearlyBox').hidden = draftMode !== 'yearly';
+    $('#fCustomBox').hidden = draftMode !== 'custom';
+    $('#fAmountLabel').textContent = draftMode === 'custom'
+      ? 'القسط الافتراضي'
+      : (draftMode === 'yearly' ? 'قسط أول سنة' : 'القسط الشهري');
+    $('#fIncLabel').textContent = draftInc.type === 'pct' ? 'الزيادة كل سنة (%)' : 'الزيادة كل سنة (مبلغ)';
+    if (draftMode === 'custom') renderYearInputs();
+    renderPreview();
+  }
+
+  function renderYearInputs() {
+    const box = $('#fYearInputs');
+    const months = monthsFromForm();
+    const years = Math.min(MAX_YEARS, Math.ceil(months / MONTHS_PER_YEAR));
+    const base = Number($('#fAmount').value) || 0;
+    const kept = {};
+    Array.prototype.forEach.call(box.querySelectorAll('input[data-year]'), function (inp) {
+      if (inp.value !== '') kept[inp.getAttribute('data-year')] = inp.value;
+    });
+    let html = '';
+    for (let y = 1; y <= years; y++) {
+      let val = kept[String(y)];
+      if (val === undefined) val = draftYears[String(y)] !== undefined ? draftYears[String(y)] : (base || '');
+      const from = (y - 1) * MONTHS_PER_YEAR + 1;
+      const to = Math.min(y * MONTHS_PER_YEAR, months);
+      html += '<label class="year-row">' +
+        '<span>السنة ' + y + ' <i>شهر ' + from + '–' + to + '</i></span>' +
+        '<input type="number" inputmode="decimal" min="0" step="any" data-year="' + y + '" value="' + val + '" placeholder="625">' +
+        '</label>';
+    }
+    box.innerHTML = html;
+  }
+
+  function formSnapshot() {
+    const years = {};
+    Array.prototype.forEach.call(document.querySelectorAll('#fYearInputs input[data-year]'), function (inp) {
+      const v = Number(inp.value);
+      if (isFinite(v) && v > 0) years[inp.getAttribute('data-year')] = r2(v);
+    });
+    return {
+      mode: draftMode,
+      months: monthsFromForm(),
+      amount: Math.max(0, Number($('#fAmount').value) || 0),
+      increase: { type: draftInc.type, value: Math.max(0, Number($('#fIncValue').value) || 0) },
+      years: years
+    };
+  }
+
+  function renderPreview() {
+    const box = $('#fPreview');
+    const t = formSnapshot();
+    if (!(t.amount > 0) && t.mode !== 'custom') { box.hidden = true; box.innerHTML = ''; return; }
+
+    const years = Math.min(MAX_YEARS, Math.ceil(t.months / MONTHS_PER_YEAR));
+    let total = 0;
+    let rows = '';
+
+    if (t.mode === 'fixed') {
+      total = r2(t.amount * t.months);
+      rows = '<div class="pv-row"><span>' + esc(fmt(t.amount)) + ' × ' + t.months + ' شهر</span><b>' + esc(fmt(total)) + '</b></div>';
+    } else {
+      for (let y = 1; y <= years; y++) {
+        const from = (y - 1) * MONTHS_PER_YEAR + 1;
+        const to = Math.min(y * MONTHS_PER_YEAR, t.months);
+        const amt = amountForMonth(t, from);
+        const n = to - from + 1;
+        total += amt * n;
+        rows += '<div class="pv-row"><span>السنة ' + y + ' <i>(' + n + ' شهر)</i></span><b>' + esc(fmt(amt)) + '</b></div>';
+      }
+      total = r2(total);
+    }
+
+    box.innerHTML = '<div class="pv-head">هيتحسب كده</div>' + rows +
+      '<div class="pv-total"><span>الإجمالي</span><b>' + esc(fmt(total)) + '</b></div>';
+    box.hidden = false;
+  }
+
   function showFormError(msg) {
     const box = $('#formError');
     box.textContent = msg;
@@ -567,15 +1114,38 @@
 
     const name = $('#fName').value.trim();
     const start = $('#fStart').value;
-    const amount = Number($('#fAmount').value);
     const months = parseInt($('#fMonths').value, 10);
     const payout = parseInt($('#fPayout').value, 10) || 0;
     const note = $('#fNote').value.trim();
+    const t = formSnapshot();
+    const amount = t.amount;
 
     if (!name) { showFormError('اكتب اسم الجمعية.'); return; }
     if (!isISO(start)) { showFormError('اختار تاريخ أول قسط.'); return; }
-    if (!isFinite(amount) || amount <= 0) { showFormError('القسط الشهري لازم يكون أكبر من صفر.'); return; }
     if (!isFinite(months) || months < 1 || months > MAX_MONTHS) { showFormError('عدد الشهور لازم يكون بين 1 و ' + MAX_MONTHS + '.'); return; }
+    if (!isFinite(amount) || amount <= 0) {
+      showFormError(draftMode === 'custom' ? 'اكتب القسط الافتراضي.' : (draftMode === 'yearly' ? 'اكتب قسط أول سنة.' : 'القسط الشهري لازم يكون أكبر من صفر.'));
+      return;
+    }
+    if (draftMode === 'yearly') {
+      if (!(t.increase.value > 0)) { showFormError('اكتب نسبة الزيادة أو مبلغ الزيادة كل سنة.'); return; }
+      if (t.increase.type === 'pct' && t.increase.value > 100) { showFormError('النسبة لازم تكون 100% أو أقل.'); return; }
+    }
+
+    const nYears = Math.min(MAX_YEARS, Math.ceil(months / MONTHS_PER_YEAR));
+    const years = {};
+    if (draftMode === 'custom') {
+      for (let y = 1; y <= nYears; y++) {
+        const v = Number(t.years[String(y)]);
+        if (!isFinite(v) || v <= 0) { showFormError('اكتب القسط بتاع السنة ' + y + '.'); return; }
+        years[String(y)] = r2(v);
+      }
+    }
+
+    const mode = draftMode;
+    const increase = mode === 'yearly' ? t.increase : { type: 'pct', value: 0 };
+    const remindOn = draftRemind;
+    const remindDay = parseInt($('#fRemindDay').value, 10) || 1;
 
     let saved;
     if (editingId) {
@@ -587,6 +1157,11 @@
       saved.months = months;
       saved.payout = payout >= 1 && payout <= months ? payout : 0;
       saved.note = note;
+      saved.mode = mode;
+      saved.increase = increase;
+      saved.years = years;
+      saved.remindOn = remindOn;
+      saved.remindDay = remindDay;
     } else {
       saved = normalizeGroup({
         id: uid(),
@@ -597,6 +1172,11 @@
         months: months,
         payout: payout,
         note: note,
+        mode: mode,
+        increase: increase,
+        years: years,
+        remindOn: remindOn,
+        remindDay: remindDay,
         createdAt: Date.now(),
         payments: {}
       });
@@ -658,9 +1238,9 @@
           g.name,
           i,
           addMonthsISO(g.start, i - 1),
-          r2(g.amount),
+          amountForMonth(g, i),
           paid,
-          Math.max(0, r2(g.amount - paid)),
+          Math.max(0, r2(amountForMonth(g, i) - paid)),
           label
         ]);
       }
@@ -711,6 +1291,564 @@
     reader.readAsText(file);
   }
 
+  /* ================= app lock ================= */
+
+  const lockState = {
+    rec: null,
+    active: false,
+    type: 'pin',
+    pin: '',
+    seq: [],
+    drawing: false,
+    onSecret: null,
+    onCancel: null,
+    busy: false,
+    tick: null
+  };
+
+  let lastActive = Date.now();
+  let hiddenAt = 0;
+  let typeResolve = null;
+  let toastTimer = null;
+
+  function toast(msg) {
+    const el = $('#toast');
+    el.textContent = msg;
+    el.hidden = false;
+    requestAnimationFrame(function () { el.classList.add('show'); });
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      el.classList.remove('show');
+      setTimeout(function () { el.hidden = true; }, 250);
+    }, 2400);
+  }
+
+  function readLock() {
+    try {
+      const raw = localStorage.getItem(LOCK_KEY);
+      if (!raw) return null;
+      const o = JSON.parse(raw);
+      if (o && o.enabled && typeof o.hash === 'string' && o.hash && typeof o.salt === 'string') return o;
+    } catch (e) {}
+    return null;
+  }
+  function writeLock(rec) {
+    try { localStorage.setItem(LOCK_KEY, JSON.stringify(rec)); } catch (e) {}
+  }
+  function clearLock() {
+    try {
+      localStorage.removeItem(LOCK_KEY);
+      localStorage.removeItem(GUARD_KEY);
+    } catch (e) {}
+  }
+
+  function readGuard() {
+    try {
+      const o = JSON.parse(localStorage.getItem(GUARD_KEY) || '{}');
+      return { fails: Number(o.fails) || 0, until: Number(o.until) || 0 };
+    } catch (e) { return { fails: 0, until: 0 }; }
+  }
+  function writeGuard(o) {
+    try { localStorage.setItem(GUARD_KEY, JSON.stringify(o)); } catch (e) {}
+  }
+
+  function hasSubtle() {
+    return !!(window.crypto && window.crypto.subtle && window.crypto.getRandomValues && window.TextEncoder);
+  }
+  function toHex(buf) {
+    const b = new Uint8Array(buf);
+    let s = '';
+    for (let i = 0; i < b.length; i++) s += ('0' + b[i].toString(16)).slice(-2);
+    return s;
+  }
+  function fromHex(hex) {
+    const out = new Uint8Array(hex.length / 2);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+    return out;
+  }
+  function deriveHash(secret, saltHex, iter) {
+    const enc = new TextEncoder();
+    return window.crypto.subtle
+      .importKey('raw', enc.encode(secret), 'PBKDF2', false, ['deriveBits'])
+      .then(function (key) {
+        return window.crypto.subtle.deriveBits(
+          { name: 'PBKDF2', salt: fromHex(saltHex), iterations: iter, hash: 'SHA-256' },
+          key,
+          256
+        );
+      })
+      .then(toHex);
+  }
+  function makeRecord(type, secret, grace) {
+    const saltBytes = new Uint8Array(16);
+    window.crypto.getRandomValues(saltBytes);
+    const salt = toHex(saltBytes.buffer);
+    return deriveHash(secret, salt, LOCK_ITER).then(function (hash) {
+      return {
+        v: 1,
+        enabled: true,
+        type: type,
+        salt: salt,
+        iter: LOCK_ITER,
+        hash: hash,
+        grace: grace,
+        createdAt: Date.now()
+      };
+    });
+  }
+  function sameHash(a, b) {
+    if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+    let diff = 0;
+    for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+    return diff === 0;
+  }
+  function verifySecret(rec, secret) {
+    return deriveHash(secret, rec.salt, rec.iter || LOCK_ITER).then(function (h) {
+      return sameHash(h, rec.hash);
+    });
+  }
+
+  /* ---------- lock screen UI ---------- */
+
+  const PAT_DOTS = [];
+  (function () {
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 3; c++) PAT_DOTS.push({ i: r * 3 + c, x: 60 + c * 100, y: 60 + r * 100 });
+    }
+  })();
+  const PAT_R = 46;
+
+  function lockMessage(msg) {
+    const el = $('#lockMsg');
+    el.textContent = msg || '';
+    el.hidden = !msg;
+  }
+
+  function pinDots(n) {
+    Array.prototype.forEach.call(document.querySelectorAll('#pinDots i'), function (d, idx) {
+      d.classList.toggle('on', idx < n);
+    });
+  }
+
+  function drawPattern() {
+    const svg = $('#patSvg');
+    let lines = '';
+    for (let k = 1; k < lockState.seq.length; k++) {
+      const a = PAT_DOTS[lockState.seq[k - 1]];
+      const b = PAT_DOTS[lockState.seq[k]];
+      lines += '<line class="pat-line" x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '"/>';
+    }
+    let dots = '';
+    PAT_DOTS.forEach(function (d) {
+      const on = lockState.seq.indexOf(d.i) >= 0;
+      dots += '<circle class="pat-dot' + (on ? ' on' : '') + '" cx="' + d.x + '" cy="' + d.y + '" r="' + (on ? 13 : 9) + '"/>';
+    });
+    svg.innerHTML = '<g class="pat-lines">' + lines + '</g>' + dots;
+  }
+
+  function openLockUI(cfg) {
+    lockState.type = cfg.type === 'pattern' ? 'pattern' : 'pin';
+    lockState.pin = '';
+    lockState.seq = [];
+    lockState.drawing = false;
+    lockState.onSecret = cfg.onSecret || null;
+    lockState.onCancel = cfg.onCancel || null;
+    lockState.active = true;
+    lockState.busy = false;
+    if (lockState.tick) { clearInterval(lockState.tick); lockState.tick = null; }
+
+    $('#lockTitle').textContent = cfg.title || 'جمعياتي مقفولة';
+    $('#lockSub').textContent = cfg.sub || '';
+    $('#pinBox').hidden = lockState.type !== 'pin';
+    $('#patBox').hidden = lockState.type !== 'pattern';
+    $('#lockCancel').hidden = !cfg.cancellable;
+    $('#forgotBtn').hidden = !cfg.forgot;
+    $('#forgotPanel').hidden = true;
+    $('#lockCard').hidden = false;
+    $('#lockCard').classList.remove('shake');
+    lockMessage('');
+    pinDots(0);
+    if (lockState.type === 'pattern') drawPattern();
+
+    $('#lock').hidden = false;
+    document.documentElement.classList.add('locked');
+    applyTheme(null);
+  }
+
+  function closeLockUI() {
+    lockState.active = false;
+    lockState.drawing = false;
+    lockState.onSecret = null;
+    lockState.onCancel = null;
+    lockState.busy = false;
+    if (lockState.tick) { clearInterval(lockState.tick); lockState.tick = null; }
+    $('#lock').hidden = true;
+    $('#forgotPanel').hidden = true;
+    $('#lockCard').hidden = false;
+    document.documentElement.classList.remove('locked');
+
+    const r = route();
+    if (r.view === 'detail') {
+      const g = getGroup(r.id);
+      applyTheme(g ? g.color : null);
+    } else {
+      applyTheme(null);
+    }
+  }
+
+  function resetLockInput() {
+    lockState.pin = '';
+    lockState.seq = [];
+    pinDots(0);
+    if (lockState.type === 'pattern') drawPattern();
+  }
+
+  function pinPress(k) {
+    if (!lockState.active || lockState.busy || lockState.type !== 'pin') return;
+    if (k === 'back') {
+      lockState.pin = lockState.pin.slice(0, -1);
+      pinDots(lockState.pin.length);
+      return;
+    }
+    if (!/^[0-9]$/.test(k)) return;
+    if (lockState.pin.length >= PIN_LEN) return;
+    lockState.pin += k;
+    pinDots(lockState.pin.length);
+    if (navigator.vibrate) { try { navigator.vibrate(8); } catch (e) {} }
+    if (lockState.pin.length === PIN_LEN && lockState.onSecret) {
+      const cb = lockState.onSecret;
+      cb('n:' + lockState.pin);
+    }
+  }
+
+  function svgPoint(svg, evt) {
+    const r = svg.getBoundingClientRect();
+    return {
+      x: (evt.clientX - r.left) / r.width * 320,
+      y: (evt.clientY - r.top) / r.height * 320
+    };
+  }
+
+  function hitDot(p) {
+    for (let k = 0; k < PAT_DOTS.length; k++) {
+      const d = PAT_DOTS[k];
+      const dx = p.x - d.x;
+      const dy = p.y - d.y;
+      if (dx * dx + dy * dy <= PAT_R * PAT_R) return d.i;
+    }
+    return -1;
+  }
+
+  function patternAdd(i) {
+    if (i < 0) return;
+    const seq = lockState.seq;
+    if (seq.indexOf(i) >= 0) return;
+    if (seq.length) {
+      const a = PAT_DOTS[seq[seq.length - 1]];
+      const b = PAT_DOTS[i];
+      const straight = (a.x === b.x || a.y === b.y || Math.abs(a.x - b.x) === Math.abs(a.y - b.y));
+      if (straight) {
+        const mx = (a.x + b.x) / 2;
+        const my = (a.y + b.y) / 2;
+        for (let k = 0; k < PAT_DOTS.length; k++) {
+          if (PAT_DOTS[k].x === mx && PAT_DOTS[k].y === my && seq.indexOf(PAT_DOTS[k].i) < 0) {
+            patternAdd(PAT_DOTS[k].i);
+            break;
+          }
+        }
+      }
+    }
+    seq.push(i);
+    drawPattern();
+    if (navigator.vibrate) { try { navigator.vibrate(7); } catch (e) {} }
+  }
+
+  function patternFinish() {
+    if (!lockState.drawing) return;
+    lockState.drawing = false;
+    const seq = lockState.seq.slice();
+    if (seq.length < PATTERN_MIN) {
+      lockMessage('ارسم ' + PATTERN_MIN + ' نقط على الأقل.');
+      setTimeout(function () { lockState.seq = []; drawPattern(); }, 500);
+      return;
+    }
+    if (lockState.onSecret) lockState.onSecret('p:' + seq.join('-'));
+  }
+
+  /* ---------- unlock ---------- */
+
+  function startCountdown(ms) {
+    lockState.busy = true;
+    const end = Date.now() + ms;
+    if (lockState.tick) clearInterval(lockState.tick);
+    const upd = function () {
+      const left = end - Date.now();
+      if (left <= 0) {
+        clearInterval(lockState.tick);
+        lockState.tick = null;
+        lockState.busy = false;
+        lockMessage('');
+        return;
+      }
+      lockMessage('محاولات كتير غلط. استنى ' + Math.ceil(left / 1000) + ' ثانية وجرّب تاني.');
+    };
+    upd();
+    lockState.tick = setInterval(upd, 500);
+  }
+
+  function unlockNow() {
+    closeLockUI();
+    lastActive = Date.now();
+    render();
+    setTimeout(notifyDue, 600);
+  }
+
+  function attemptUnlock(secret) {
+    const rec = lockState.rec || readLock();
+    if (!rec) { unlockNow(); return; }
+    lockState.busy = true;
+    verifySecret(rec, secret).then(function (ok) {
+      if (ok) {
+        writeGuard({ fails: 0, until: 0 });
+        lockState.busy = false;
+        unlockNow();
+        return;
+      }
+      const guard = readGuard();
+      const fails = (guard.fails || 0) + 1;
+      let wait = 0;
+      if (fails >= 7) wait = 300000;
+      else if (fails >= 5) wait = 60000;
+      else if (fails >= 3) wait = 15000;
+      writeGuard({ fails: fails, until: wait ? Date.now() + wait : 0 });
+      lockState.busy = false;
+      resetLockInput();
+      const card = $('#lockCard');
+      card.classList.remove('shake');
+      void card.offsetWidth;
+      card.classList.add('shake');
+      if (wait) startCountdown(wait);
+      else lockMessage('الباسورد غلط. جرّب تاني.');
+    }).catch(function () {
+      lockState.busy = false;
+      lockMessage('حصلت مشكلة. جرّب تاني.');
+    });
+  }
+
+  function startUnlock() {
+    const rec = readLock();
+    if (!rec) return false;
+    lockState.rec = rec;
+    const type = rec.type === 'pattern' ? 'pattern' : 'pin';
+    openLockUI({
+      type: type,
+      title: 'جمعياتي مقفولة',
+      sub: type === 'pattern' ? 'ارسم النمط بتاعك عشان تفتح.' : 'اكتب الـ PIN بتاعك عشان تفتح.',
+      cancellable: false,
+      forgot: true,
+      onSecret: function (secret) { attemptUnlock(secret); }
+    });
+    const guard = readGuard();
+    const left = guard.until - Date.now();
+    if (left > 0) startCountdown(left);
+    return true;
+  }
+
+  function graceMs() {
+    const rec = readLock();
+    const m = rec && isFinite(rec.grace) ? Number(rec.grace) : 2;
+    return Math.max(0, m) * 60000;
+  }
+
+  function lockNow() {
+    if (!readLock() || lockState.active) return;
+    if (!$('#sheet').hidden) closeSheet();
+    if (!$('#settingsSheet').hidden) closeSettings();
+    startUnlock();
+  }
+
+  function onVisibility() {
+    if (document.hidden) {
+      hiddenAt = Date.now();
+      return;
+    }
+    if (hiddenAt && readLock() && !lockState.active) {
+      if (Date.now() - hiddenAt >= graceMs()) lockNow();
+    }
+    hiddenAt = 0;
+    lastActive = Date.now();
+    if (!lockState.active) {
+      const r = route();
+      if (r.view === 'home') renderBanner();
+      notifyDue();
+    }
+  }
+
+  /* ---------- settings: turn the lock on / off ---------- */
+
+  function askSecret(cfg) {
+    return new Promise(function (resolve, reject) {
+      openLockUI({
+        type: cfg.type,
+        title: cfg.title,
+        sub: cfg.sub,
+        cancellable: true,
+        forgot: false,
+        onSecret: function (secret) { resolve(secret); },
+        onCancel: function () { reject(new Error('cancel')); }
+      });
+    });
+  }
+
+  function currentGrace() {
+    const v = parseInt($('#fGrace').value, 10);
+    return isFinite(v) ? v : 2;
+  }
+
+  function refreshLockUI() {
+    const rec = readLock();
+    const on = !!rec;
+    const sw = $('#lockToggle');
+    sw.setAttribute('aria-checked', on ? 'true' : 'false');
+    sw.classList.toggle('on', on);
+    $('#lockState').textContent = on
+      ? (rec.type === 'pattern' ? 'مفعّل — نمط' : 'مفعّل — PIN 4 أرقام')
+      : 'مش مفعّل';
+    $('#lockTools').hidden = !on;
+    $('#graceField').hidden = !on;
+    if (on) $('#fGrace').value = String(isFinite(rec.grace) ? rec.grace : 2);
+  }
+
+  function chooseType() {
+    $('#typeChooser').hidden = false;
+    return new Promise(function (resolve) {
+      typeResolve = function (v) {
+        $('#typeChooser').hidden = true;
+        typeResolve = null;
+        resolve(v);
+      };
+    });
+  }
+
+  function setLockFlow(type) {
+    if (!hasSubtle()) {
+      toast('القفل مش مدعوم على المتصفح ده. جرّب من Chrome أو Safari.');
+      return Promise.resolve(false);
+    }
+    const isPin = type === 'pin';
+    return askSecret({
+      type: type,
+      title: isPin ? 'اختار الـ PIN' : 'ارسم النمط',
+      sub: isPin ? '4 أرقام هتستخدمها عشان تفتح التطبيق.' : 'ارسم ' + PATTERN_MIN + ' نقط على الأقل.'
+    }).then(function (first) {
+      return askSecret({
+        type: type,
+        title: isPin ? 'أكد الـ PIN' : 'ارسم النمط تاني',
+        sub: isPin ? 'اكتب نفس الـ 4 أرقام تاني.' : 'ارسم نفس النمط تاني.'
+      }).then(function (second) {
+        if (first !== second) {
+          closeLockUI();
+          refreshLockUI();
+          toast('مش متطابقين. جرّب تاني.');
+          return false;
+        }
+        return makeRecord(type, first, currentGrace()).then(function (rec) {
+          writeLock(rec);
+          writeGuard({ fails: 0, until: 0 });
+          closeLockUI();
+          refreshLockUI();
+          toast('القفل اتفعّل ✓');
+          return true;
+        });
+      });
+    }).catch(function () {
+      closeLockUI();
+      refreshLockUI();
+      return false;
+    });
+  }
+
+  function verifyCurrent() {
+    const rec = readLock();
+    if (!rec) return Promise.resolve(true);
+    const type = rec.type === 'pattern' ? 'pattern' : 'pin';
+    return askSecret({
+      type: type,
+      title: type === 'pattern' ? 'ارسم النمط الحالي' : 'اكتب الـ PIN الحالي',
+      sub: 'عشان نتأكد إنه إنت.'
+    }).then(function (secret) {
+      return verifySecret(rec, secret).then(function (ok) {
+        closeLockUI();
+        refreshLockUI();
+        if (!ok) {
+          toast('الباسورد غلط. القفل زي ما هو.');
+          return false;
+        }
+        return true;
+      });
+    }).catch(function () {
+      closeLockUI();
+      refreshLockUI();
+      return false;
+    });
+  }
+
+  function disableLockFlow() {
+    return verifyCurrent().then(function (ok) {
+      if (!ok) return;
+      clearLock();
+      refreshLockUI();
+      toast('اتشال القفل. بياناتك زي ما هي.');
+    });
+  }
+
+  function changeLockFlow() {
+    return verifyCurrent().then(function (ok) {
+      if (!ok) return;
+      return chooseType().then(function (type) {
+        if (!type) return;
+        return setLockFlow(type);
+      });
+    });
+  }
+
+  function onLockToggle() {
+    if (lockState.active) return;
+    if (readLock()) disableLockFlow();
+    else chooseType().then(function (type) { if (type) setLockFlow(type); });
+  }
+
+  /* ---------- settings sheet ---------- */
+
+  function openSettings() {
+    refreshLockUI();
+    $('#typeChooser').hidden = true;
+    $('#settingsBackdrop').hidden = false;
+    $('#settingsSheet').hidden = false;
+    requestAnimationFrame(function () {
+      $('#settingsBackdrop').classList.add('show');
+      $('#settingsSheet').classList.add('show');
+      $('#settingsSheet').scrollTop = 0;
+    });
+  }
+
+  function closeSettings() {
+    $('#settingsSheet').classList.remove('show');
+    $('#settingsBackdrop').classList.remove('show');
+    setTimeout(function () {
+      $('#settingsSheet').hidden = true;
+      $('#settingsBackdrop').hidden = true;
+    }, 220);
+  }
+
+  function resetLockFromForgot() {
+    if (!confirm('هيتشال القفل وتفتح التطبيق. جمعياتك وأقساطك هتفضل زي ما هي. نكمل؟')) return;
+    clearLock();
+    closeLockUI();
+    render();
+    toast('اتشال القفل. بياناتك زي ما هي.');
+  }
+
   /* ================= wiring ================= */
 
   function init() {
@@ -747,11 +1885,166 @@
       if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; saveNow(); }
     });
 
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet();
+    /* installment mode */
+    Array.prototype.forEach.call(document.querySelectorAll('#fMode button'), function (b) {
+      b.addEventListener('click', function () {
+        if (draftMode === 'custom') captureYears();
+        draftMode = b.getAttribute('data-mode');
+        if (draftMode === 'custom') {
+          const base = Number($('#fAmount').value) || 0;
+          const nYears = Math.min(MAX_YEARS, Math.ceil(monthsFromForm() / MONTHS_PER_YEAR));
+          for (let y = 1; y <= nYears; y++) {
+            if (!(draftYears[String(y)] > 0)) draftYears[String(y)] = base;
+          }
+        }
+        renderModeUI();
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('#fIncType button'), function (b) {
+      b.addEventListener('click', function () {
+        draftInc = { type: b.getAttribute('data-inc'), value: Number($('#fIncValue').value) || 0 };
+        renderModeUI();
+      });
+    });
+    $('#fIncValue').addEventListener('input', function () {
+      draftInc = { type: draftInc.type, value: Number($('#fIncValue').value) || 0 };
+      renderPreview();
+    });
+    $('#fAmount').addEventListener('input', renderPreview);
+    $('#fMonths').addEventListener('input', function () {
+      if (draftMode === 'custom') renderYearInputs();
+      renderPreview();
+    });
+    $('#fYearInputs').addEventListener('input', renderPreview);
+
+    /* reminders */
+    let daysHtml = '';
+    for (let d = 1; d <= 28; d++) daysHtml += '<option value="' + d + '">' + d + '</option>';
+    $('#fRemindDay').innerHTML = daysHtml;
+    $('#remindToggle').addEventListener('click', function () {
+      draftRemind = !draftRemind;
+      renderRemindUI();
+      if (draftRemind) askNotifyPermission();
     });
 
-    render();
+    /* calendar */
+    $('#calBtn').addEventListener('click', function () { location.hash = '#/cal'; });
+    $('#calBack').addEventListener('click', function () {
+      if (history.length > 1) history.back();
+      else location.hash = '#/';
+    });
+    $('#calPrev').addEventListener('click', function () {
+      calM--;
+      if (calM < 1) { calM = 12; calY--; }
+      calSel = '';
+      renderCalendar();
+    });
+    $('#calNext').addEventListener('click', function () {
+      calM++;
+      if (calM > 12) { calM = 1; calY++; }
+      calSel = '';
+      renderCalendar();
+    });
+    $('#calToday').addEventListener('click', function () {
+      const n = new Date();
+      calY = n.getFullYear();
+      calM = n.getMonth() + 1;
+      calSel = todayISO();
+      renderCalendar();
+    });
+
+    /* settings + lock */
+    $('#settingsBtn').addEventListener('click', openSettings);
+    $('#settingsClose').addEventListener('click', closeSettings);
+    $('#settingsBackdrop').addEventListener('click', closeSettings);
+    $('#lockToggle').addEventListener('click', onLockToggle);
+    $('#changeLock').addEventListener('click', changeLockFlow);
+    Array.prototype.forEach.call(document.querySelectorAll('#typeChooser .type-choice'), function (b) {
+      b.addEventListener('click', function () { if (typeResolve) typeResolve(b.getAttribute('data-type')); });
+    });
+    $('#typeCancel').addEventListener('click', function () { if (typeResolve) typeResolve(null); });
+    $('#fGrace').addEventListener('change', function () {
+      const rec = readLock();
+      if (!rec) return;
+      rec.grace = currentGrace();
+      writeLock(rec);
+      toast('تمام. هيقفل بعد ' + (rec.grace === 0 ? 'ما تسيب التطبيق' : rec.grace + ' دقيقة') + '.');
+    });
+
+    $('#keypad').addEventListener('click', function (e) {
+      const btn = e.target.closest('button[data-k]');
+      if (btn) pinPress(btn.getAttribute('data-k'));
+    });
+
+    const patSvg = $('#patSvg');
+    patSvg.addEventListener('pointerdown', function (e) {
+      if (!lockState.active || lockState.type !== 'pattern' || lockState.busy) return;
+      e.preventDefault();
+      lockState.drawing = true;
+      lockState.seq = [];
+      if (patSvg.setPointerCapture) { try { patSvg.setPointerCapture(e.pointerId); } catch (err) {} }
+      patternAdd(hitDot(svgPoint(patSvg, e)));
+    });
+    patSvg.addEventListener('pointermove', function (e) {
+      if (!lockState.drawing) return;
+      e.preventDefault();
+      patternAdd(hitDot(svgPoint(patSvg, e)));
+    });
+    patSvg.addEventListener('pointerup', function (e) {
+      if (!lockState.drawing) return;
+      e.preventDefault();
+      patternFinish();
+    });
+    patSvg.addEventListener('pointercancel', function () {
+      if (!lockState.drawing) return;
+      lockState.drawing = false;
+      lockState.seq = [];
+      drawPattern();
+    });
+
+    $('#forgotBtn').addEventListener('click', function () {
+      $('#lockCard').hidden = true;
+      $('#forgotPanel').hidden = false;
+    });
+    $('#forgotBack').addEventListener('click', function () {
+      $('#forgotPanel').hidden = true;
+      $('#lockCard').hidden = false;
+    });
+    $('#resetLock').addEventListener('click', resetLockFromForgot);
+    $('#lockCancel').addEventListener('click', function () {
+      if (lockState.onCancel) {
+        const cb = lockState.onCancel;
+        cb();
+      } else {
+        closeLockUI();
+      }
+    });
+
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', function () { hiddenAt = Date.now(); });
+    window.addEventListener('focus', function () {
+      if (hiddenAt && readLock() && !lockState.active && Date.now() - hiddenAt >= graceMs()) lockNow();
+      hiddenAt = 0;
+      lastActive = Date.now();
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (lockState.active) {
+        if (/^[0-9]$/.test(e.key)) { pinPress(e.key); return; }
+        if (e.key === 'Backspace') { pinPress('back'); return; }
+        if (e.key === 'Escape' && !$('#lockCancel').hidden) {
+          if (lockState.onCancel) lockState.onCancel();
+          return;
+        }
+      }
+      if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet();
+      if (e.key === 'Escape' && !$('#settingsSheet').hidden) closeSettings();
+    });
+
+    if (!startUnlock()) {
+      render();
+      setTimeout(notifyDue, 1200);
+    }
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {
