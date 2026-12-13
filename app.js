@@ -409,6 +409,7 @@
     applyTheme(null);
     document.title = 'جمعية خير';
     renderList();
+    renderGarden();
     renderBanner();
     window.scrollTo(0, 0);
   }
@@ -448,6 +449,30 @@
     if (n === 2) return 'جمعيتان';
     if (n >= 3 && n <= 10) return n + ' جمعيات';
     return n + ' جمعية';
+  }
+
+  function renderGarden() {
+    const box = $('#garden');
+    if (state.groups.length < 2) { box.hidden = true; box.innerHTML = ''; return; }
+    let best = null;
+    state.groups.forEach(function (g) {
+      const s = stats(g);
+      if (!best || s.pct > best.pct) best = { id: g.id, pct: s.pct };
+    });
+    box.innerHTML = state.groups.map(function (g) {
+      const s = stats(g);
+      const pct = Math.round(s.pct);
+      return '<button type="button" class="garden-item' + (g.id === best.id && pct > 0 ? ' lead' : '') + '" data-id="' + esc(g.id) + '">' +
+        '<span class="gi-top"><span class="gi-icon">' + esc(g.icon || '•') + '</span><span class="gi-pct">' + pct + '%</span></span>' +
+        '<span class="gi-plant">' + plantSVG(pct) + '</span>' +
+        '<span class="gi-name">' + esc(g.name) + '</span>' +
+        '<span class="gi-line" style="background:' + esc(g.color) + '"></span>' +
+        '</button>';
+    }).join('');
+    box.hidden = false;
+    Array.prototype.forEach.call(box.querySelectorAll('.garden-item'), function (b) {
+      b.addEventListener('click', function () { location.hash = '#/g/' + b.getAttribute('data-id'); });
+    });
   }
 
   function renderList() {
