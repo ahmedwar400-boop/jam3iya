@@ -623,7 +623,7 @@ html.locked body{overflow:hidden}
 /* ---------- growing plant progress ---------- */
 .plant-svg{display:block;width:100%;height:auto}
 .plant-stem{fill:none;stroke:#0e7c66;stroke-width:9;stroke-linecap:round;transition:stroke-dashoffset .95s cubic-bezier(.22,.9,.24,1)}
-.plant-leaf{fill:url(#pLeaf);transition:opacity .5s ease}
+.plant-leaf{transition:opacity .5s ease}
 .plant-bud,.plant-coin{transition:opacity .5s ease}
 .plant-spark{opacity:0}
 .gold-card.full .plant-spark{animation:sparkle 2.8s ease-in-out infinite}
