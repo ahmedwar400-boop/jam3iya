@@ -29,6 +29,12 @@
     return METHOD_LABEL[key] || 'غير محدد';
   }
 
+  const ICONS = ['', '🎓', '✈️', '🕋', '📈', '💍', '🏠', '🚗', '🎁'];
+
+  function isIcon(v) {
+    return typeof v === 'string' && ICONS.indexOf(v) >= 0;
+  }
+
   const numberFmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
   const monthFmt = new Intl.DateTimeFormat('ar-EG', { month: 'long', year: 'numeric', timeZone: 'UTC', numberingSystem: 'latn' });
   const dayFmt = new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC', numberingSystem: 'latn' });
@@ -211,6 +217,7 @@
       });
     }
     const lastMethod = METHOD_LABEL[g.lastMethod] ? g.lastMethod : 'cash';
+    const icon = isIcon(g.icon) ? g.icon : '';
 
     const notes = {};
     if (g.notes && typeof g.notes === 'object') {
@@ -239,6 +246,7 @@
     return {
       id: typeof g.id === 'string' && g.id ? g.id : uid(),
       name: String(g.name || 'جمعية').slice(0, 40),
+      icon: icon,
       color: isHex(g.color) ? g.color.toLowerCase() : DEFAULT_COLOR,
       start: isISO(g.start) ? g.start : todayISO(),
       amount: Math.max(0, r2(g.amount)),
@@ -459,7 +467,7 @@
         '<div class="card-top">' +
           '<span class="card-title">' +
             '<span class="dot" style="background:' + esc(g.color) + '"></span>' +
-            '<span class="card-name">' + esc(g.name) + '</span>' +
+            '<span class="card-name">' + (g.icon ? '<span class="card-icon">' + esc(g.icon) + '</span>' : '') + esc(g.name) + '</span>' +
           '</span>' +
           (g.payout ? '<span class="card-payout">الاستلام ' + esc(fmtMonthYear(s.payoutDate)) + '</span>' : '') +
         '</div>' +
@@ -825,7 +833,7 @@
   function renderDetail(g) {
     const s = stats(g);
     lastPct = Math.round(s.pct);
-    $('#detailTitle').textContent = g.name;
+    $('#detailTitle').textContent = (g.icon ? g.icon + ' ' : '') + g.name;
 
     let html = '<section class="summary">' +
       '<div class="sum-item"><span class="sum-label">إجمالي المطلوب</span><span class="sum-value" data-sum="total">' + esc(fmt(s.total)) + '</span></div>' +
@@ -984,6 +992,25 @@
   let editingId = null;
   let draftColor = DEFAULT_COLOR;
 
+  function buildIcons() {
+    const box = $('#fIcons');
+    box.innerHTML = '';
+    ICONS.forEach(function (c) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'icon-chip' + (c === draftIcon ? ' on' : '');
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', c === draftIcon ? 'true' : 'false');
+      b.setAttribute('aria-label', c ? 'رمز ' + c : 'بدون رمز');
+      b.textContent = c || '✕';
+      b.addEventListener('click', function () {
+        draftIcon = c;
+        buildIcons();
+      });
+      box.appendChild(b);
+    });
+  }
+
   function buildSwatches() {
     const box = $('#fColors');
     box.innerHTML = '';
@@ -1042,6 +1069,8 @@
     $('#fNote').value = g ? g.note : '';
     draftColor = g ? g.color : PALETTE[state.groups.length % PALETTE.length];
     buildSwatches();
+    draftIcon = g ? (g.icon || '') : '';
+    buildIcons();
 
     draftMode = g ? g.mode : 'fixed';
     draftInc = g && g.increase ? { type: g.increase.type, value: g.increase.value } : { type: 'pct', value: 0 };
@@ -1091,6 +1120,7 @@
   let draftInc = { type: 'pct', value: 0 };
   let draftYears = {};
   let draftRemind = false;
+  let draftIcon = '';
 
   function renderRemindUI() {
     const sw = $('#remindToggle');
@@ -1260,10 +1290,12 @@
       saved.years = years;
       saved.remindOn = remindOn;
       saved.remindDay = remindDay;
+      saved.icon = draftIcon;
     } else {
       saved = normalizeGroup({
         id: uid(),
         name: name,
+        icon: draftIcon,
         color: draftColor,
         start: start,
         amount: amount,
@@ -1325,7 +1357,7 @@
 
   function exportCSV(groups, namePrefix) {
     const rows = [];
-    rows.push(['الجمعية', 'الشهر', 'تاريخ الاستحقاق', 'القسط', 'المدفوع', 'طريقة السداد', 'المتبقي', 'الحالة', 'ملاحظة']);
+    rows.push(['الجمعية', 'الرمز', 'الشهر', 'تاريخ الاستحقاق', 'القسط', 'المدفوع', 'طريقة السداد', 'المتبقي', 'الحالة', 'ملاحظة']);
 
     groups.forEach(function (g) {
       for (let i = 1; i <= g.months; i++) {
@@ -1334,6 +1366,7 @@
         const label = (g.payout === i ? 'شهر الاستلام - ' : '') + st.label;
         rows.push([
           g.name,
+          g.icon || '',
           i,
           addMonthsISO(g.start, i - 1),
           amountForMonth(g, i),

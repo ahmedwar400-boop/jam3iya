@@ -605,3 +605,14 @@ html.locked body{overflow:hidden}
 }
 .mrow-note:focus{outline:none;border-style:solid;border-color:var(--accent)}
 .mrow-note::placeholder{color:var(--muted);opacity:.7}
+
+/* ---------- جمعية icon ---------- */
+.icons{display:flex;flex-wrap:wrap;gap:8px}
+.icon-chip{
+  width:46px;height:46px;border-radius:14px;border:1px solid var(--line);background:var(--card-2);
+  font-size:22px;line-height:1;display:grid;place-items:center;cursor:pointer;padding:0;
+  color:var(--muted);
+}
+.icon-chip.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft);background:var(--card)}
+.icon-chip:active{transform:scale(.96)}
+.card-icon{font-size:17px;line-height:1;flex:0 0 auto}
