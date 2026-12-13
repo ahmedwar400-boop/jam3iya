@@ -297,6 +297,13 @@
 
   /* ================= calculations ================= */
 
+  function monthsWord(n) {
+    if (n === 1) return 'شهر';
+    if (n === 2) return 'شهرين';
+    if (n <= 10) return n + ' شهور';
+    return n + ' شهر';
+  }
+
   function yearIndex(i) { return Math.floor((i - 1) / MONTHS_PER_YEAR) + 1; }
 
   function amountForMonth(g, i) {
@@ -400,7 +407,7 @@
     $('#viewCal').hidden = true;
     $('#viewHome').hidden = false;
     applyTheme(null);
-    document.title = 'جمعياتي';
+    document.title = 'جمعية خير';
     renderList();
     renderBanner();
     window.scrollTo(0, 0);
@@ -412,7 +419,7 @@
     $('#viewCal').hidden = true;
     $('#viewDetail').hidden = false;
     applyTheme(g.color);
-    document.title = g.name + ' — جمعياتي';
+    document.title = g.name + ' — جمعية خير';
     renderDetail(g);
     window.scrollTo(0, 0);
   }
@@ -423,7 +430,7 @@
     $('#viewDetail').hidden = true;
     $('#viewCal').hidden = false;
     applyTheme(null);
-    document.title = 'التقويم — جمعياتي';
+    document.title = 'التقويم — جمعية خير';
     if (!calInit) {
       const n = new Date();
       calY = n.getFullYear();
@@ -549,7 +556,7 @@
     try { prev = JSON.parse(localStorage.getItem(key) || '{}'); } catch (e) {}
     if (prev.sig === sig && prev.date === todayISO()) return;
     try {
-      new Notification('جمعياتي — تذكير سداد', {
+      new Notification('جمعية خير — تذكير سداد', {
         body: list.slice(0, 3).map(function (x) { return x.g.name + ': ' + fmt(x.amount); }).join(' • '),
         tag: 'jam3iya-due',
         icon: 'icons/icon-192.png'
@@ -760,7 +767,7 @@
     const paidEl = $('[data-gold-paid]', card);
     if (paidEl) paidEl.textContent = fmt(s.paid) + ' من ' + fmt(s.total);
     const badge = $('[data-gold-badge]', card);
-    if (badge) badge.textContent = MILESTONE_TEXT[milestoneOf(pctInt)];
+    if (badge) badge.textContent = (pctInt > 0 && pctInt < 25) ? 'البداية' : MILESTONE_TEXT[milestoneOf(pctInt)];
     const fill = $('.bar-fill', card);
     if (fill) fill.style.transform = 'translateY(' + r2(BAR_H * (1 - pct / 100)) + 'px)';
 
@@ -1214,6 +1221,9 @@
     if (t.mode === 'fixed') {
       total = r2(t.amount * t.months);
       rows = '<div class="pv-row"><span>' + esc(fmt(t.amount)) + ' × ' + t.months + ' شهر</span><b>' + esc(fmt(total)) + '</b></div>';
+      box.innerHTML = '<div class="pv-head">هيتحسب كده</div>' + rows;
+      box.hidden = false;
+      return;
     } else {
       for (let y = 1; y <= years; y++) {
         const from = (y - 1) * MONTHS_PER_YEAR + 1;
@@ -1221,7 +1231,7 @@
         const amt = amountForMonth(t, from);
         const n = to - from + 1;
         total += amt * n;
-        rows += '<div class="pv-row"><span>السنة ' + y + ' <i>(' + n + ' شهر)</i></span><b>' + esc(fmt(amt)) + '</b></div>';
+        rows += '<div class="pv-row"><span>السنة ' + y + ' <i>(' + monthsWord(n) + ')</i></span><b>' + esc(fmt(amt)) + '</b></div>';
       }
       total = r2(total);
     }
@@ -1775,7 +1785,7 @@
     const type = rec.type === 'pattern' ? 'pattern' : 'pin';
     openLockUI({
       type: type,
-      title: 'جمعياتي مقفولة',
+      title: 'جمعية خير مقفولة',
       sub: type === 'pattern' ? 'ارسم النمط بتاعك عشان تفتح.' : 'اكتب الـ PIN بتاعك عشان تفتح.',
       cancellable: false,
       forgot: true,
