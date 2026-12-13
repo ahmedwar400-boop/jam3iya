@@ -669,3 +669,16 @@ html.locked body{overflow:hidden}
   align-self:center;margin:2px auto 6px;border:1px solid var(--line);background:var(--card);
   color:var(--accent);font:inherit;font-size:13px;font-weight:700;padding:9px 16px;border-radius:999px;cursor:pointer;
 }
+
+/* ---------- the plant droops when a قسط is late ---------- */
+.gold-card.wilt .plant-svg{transition:filter .7s ease}
+.gold-card.wilt-1 .plant-svg{filter:saturate(.72)}
+.gold-card.wilt-2 .plant-svg{filter:saturate(.5)}
+.gold-card.wilt-3 .plant-svg{filter:saturate(.3) brightness(.97)}
+.gold-card.wilt-2 .plant-leaf{transform:scaleY(.86)}
+.gold-card.wilt-3 .plant-leaf{transform:scaleY(.72) translateY(4px)}
+.plant-leaf{transform-box:fill-box;transform-origin:100% 50%;transition:opacity .5s ease,transform .7s ease}
+.gold-wilt{
+  margin:8px 0 0;padding:8px 10px;border-radius:12px;text-align:center;
+  background:var(--warn-soft);color:var(--warn);font-size:12.5px;font-weight:700;
+}

@@ -810,10 +810,34 @@
       '<ellipse cx="' + (cx - 2) + '" cy="' + (cy - 3) + '" rx="3.6" ry="2" fill="#fff" opacity=".45"/>';
   }
 
+  function overdueDays(g) {
+    const t = parseISO(todayISO());
+    if (!t) return 0;
+    const todayTime = Date.UTC(t.y, t.m - 1, t.d);
+    for (let i = 1; i <= g.months; i++) {
+      const amt = amountForMonth(g, i);
+      const paid = r2(g.payments[String(i)] || 0);
+      if (!(amt > 0) || paid >= amt - 0.005) continue;
+      const p = parseISO(addMonthsISO(g.start, i - 1));
+      if (!p) return 0;
+      const days = Math.floor((todayTime - Date.UTC(p.y, p.m - 1, p.d)) / 86400000);
+      return days > 0 ? days : 0;
+    }
+    return 0;
+  }
+
+  function wiltLevel(days) {
+    if (days <= 0) return 0;
+    if (days <= 7) return 1;
+    if (days <= 20) return 2;
+    return 3;
+  }
+
   function goldCardHTML(g, s) {
     const pct = Math.round(s.pct);
     const stage = MILESTONE_TEXT[milestoneOf(pct)];
-    return '<section class="gold-card' + (pct >= 100 ? ' full' : '') + '" id="goldCard" data-pct="' + pct + '">' +
+    const wilt = wiltLevel(overdueDays(g));
+    return '<section class="gold-card' + (pct >= 100 ? ' full' : '') + (wilt ? ' wilt wilt-' + wilt : '') + '" id="goldCard" data-pct="' + pct + '">' +
         '<div class="gold-head">' +
           '<span class="gold-label">نبتتك بتكبر مع كل قسط</span>' +
           '<b class="gold-pct" data-gold-pct>' + pct + '%</b>' +
@@ -823,6 +847,7 @@
           '<span data-gold-paid>' + esc(fmt(s.paid)) + ' من ' + esc(fmt(s.total)) + '</span>' +
           '<span class="gold-badge" data-gold-badge>' + esc(stage) + '</span>' +
         '</div>' +
+        (wilt ? '<p class="gold-wilt">النبتة عايزة قسطها</p>' : '') +
       '</section>';
   }
 
@@ -841,6 +866,19 @@
     const stage = MILESTONE_TEXT[milestoneOf(pctInt)];
     const badge = $('[data-gold-badge]', card);
     if (badge) badge.textContent = stage;
+
+    const wilt = wiltLevel(overdueDays(g));
+    card.classList.remove('wilt', 'wilt-1', 'wilt-2', 'wilt-3');
+    if (wilt) card.classList.add('wilt', 'wilt-' + wilt);
+    let wiltLine = $('.gold-wilt', card);
+    if (wilt && !wiltLine) {
+      wiltLine = document.createElement('p');
+      wiltLine.className = 'gold-wilt';
+      wiltLine.textContent = 'النبتة عايزة قسطها';
+      card.appendChild(wiltLine);
+    } else if (!wilt && wiltLine) {
+      wiltLine.remove();
+    }
 
     const stem = $('.plant-stem', card);
     if (stem) stem.style.strokeDashoffset = String(r2(STEM_LEN * (1 - g01)));
