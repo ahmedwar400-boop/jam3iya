@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE = 'jam3iya-v1';
+const CACHE = 'jam3iya-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -31,6 +31,8 @@ self.addEventListener('activate', function (event) {
   );
 });
 
+// cache-first with a background refresh, so the app opens offline and
+// picks up a new deploy on the next launch
 self.addEventListener('fetch', function (event) {
   const request = event.request;
   if (request.method !== 'GET') return;
@@ -39,32 +41,24 @@ self.addEventListener('fetch', function (event) {
   try { url = new URL(request.url); } catch (e) { return; }
   if (url.origin !== self.location.origin) return;
 
-  if (request.mode === 'navigate') {
-    event.respondWith(
-      caches.open(CACHE).then(function (cache) {
-        return cache.match('./index.html').then(function (cached) {
-          const network = fetch(request).then(function (res) {
-            if (res && res.ok) cache.put('./index.html', res.clone());
-            return res;
-          }).catch(function () { return null; });
-          if (cached) { network.catch(function () {}); return cached; }
-          return network.then(function (res) {
-            return res || cache.match('./') || Response.error();
-          });
-        });
-      })
-    );
-    return;
-  }
+  const isNavigation = request.mode === 'navigate';
+  const cacheKey = isNavigation ? './index.html' : request;
 
   event.respondWith(
     caches.open(CACHE).then(function (cache) {
-      return cache.match(request, { ignoreSearch: true }).then(function (cached) {
-        if (cached) return cached;
-        return fetch(request).then(function (res) {
-          if (res && res.ok && res.type === 'basic') cache.put(request, res.clone());
+      return cache.match(cacheKey, { ignoreSearch: true }).then(function (cached) {
+        const network = fetch(request).then(function (res) {
+          if (res && res.ok && res.type === 'basic') cache.put(cacheKey, res.clone());
           return res;
-        }).catch(function () { return Response.error(); });
+        }).catch(function () { return null; });
+
+        if (cached) {
+          network.catch(function () {});
+          return cached;
+        }
+        return network.then(function (res) {
+          return res || cache.match('./index.html') || Response.error();
+        });
       });
     })
   );
