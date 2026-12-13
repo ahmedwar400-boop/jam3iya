@@ -765,7 +765,7 @@
 
   function plantSVG(pct) {
     const g = Math.max(0, Math.min(1, pct / 100));
-    const off = r2(STEM_LEN * (1 - g));
+    const off = r2(STEM_LEN * (1 - (0.1 + 0.9 * g)));
     const leaf = function (side, y) {
       const at = y === 232 ? 0.2 : y === 190 ? 0.42 : y === 148 ? 0.62 : 0.84;
       return leafPath(side, y).replace('data-at="' + at + '"', 'data-at="' + at + '" style="opacity:' + (g >= at ? 1 : 0) + '"');
@@ -881,7 +881,7 @@
     }
 
     const stem = $('.plant-stem', card);
-    if (stem) stem.style.strokeDashoffset = String(r2(STEM_LEN * (1 - g01)));
+    if (stem) stem.style.strokeDashoffset = String(r2(STEM_LEN * (1 - (0.1 + 0.9 * g01))));
     Array.prototype.forEach.call(card.querySelectorAll('.plant-leaf'), function (lv) {
       const at = Number(lv.getAttribute('data-at')) || 0;
       lv.style.opacity = g01 >= at ? '1' : '0';

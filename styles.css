@@ -372,7 +372,7 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:.6}
 .gold-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .gold-label{font-size:13px;color:var(--muted);font-weight:600}
 .gold-pct{font-size:15px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums}
-.gold-stage{margin:0 auto;max-width:330px}
+.gold-stage{margin:0 auto;max-width:262px}
 .gold-svg{display:block;width:100%;height:auto}
 .gold-mold{fill:none;stroke:var(--line);stroke-width:2.6;stroke-dasharray:7 6;stroke-linecap:round}
 .bar-fill{transition:transform .8s cubic-bezier(.22,.9,.24,1)}
