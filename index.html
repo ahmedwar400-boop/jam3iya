@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>جمعياتي</title>
+<meta name="description" content="تنظيم الجمعيات الشهرية ومتابعة الأقساط">
+<meta name="theme-color" content="#0e7c66">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="جمعياتي">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<main id="viewHome" class="view">
+  <header class="appbar">
+    <h1>جمعياتي</h1>
+    <span id="homeCount" class="count"></span>
+  </header>
+
+  <div id="list" class="list"></div>
+
+  <div id="empty" class="empty" hidden>
+    <div class="empty-icon" aria-hidden="true">
+      <svg viewBox="0 0 48 48" width="56" height="56" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+        <circle cx="24" cy="24" r="15"></circle>
+        <circle cx="24" cy="9" r="2.6" fill="currentColor" stroke="none"></circle>
+        <circle cx="24" cy="39" r="2.6" fill="currentColor" stroke="none"></circle>
+        <circle cx="9" cy="24" r="2.6" fill="currentColor" stroke="none"></circle>
+        <circle cx="39" cy="24" r="2.6" fill="currentColor" stroke="none"></circle>
+      </svg>
+    </div>
+    <p class="empty-title">لسه مفيش جمعيات</p>
+    <p class="empty-text">اضغط <b>+</b> عشان تضيف أول جمعية وتتابع أقساطها.</p>
+  </div>
+
+  <section class="tools">
+    <p class="tools-note">بياناتك محفوظة على جهازك بس، من غير حساب ولا إنترنت.</p>
+    <div class="tools-row">
+      <button type="button" id="exportJson" class="btn soft">نسخة احتياطية (JSON)</button>
+      <button type="button" id="exportCsvAll" class="btn soft">تصدير CSV</button>
+      <button type="button" id="importBtn" class="btn soft">استيراد نسخة</button>
+    </div>
+    <input type="file" id="importFile" accept="application/json,.json" hidden>
+  </section>
+
+  <div class="fab-space"></div>
+  <button type="button" class="fab" id="addBtn" aria-label="إضافة جمعية جديدة">+</button>
+</main>
+
+<main id="viewDetail" class="view" hidden>
+  <header class="appbar">
+    <button type="button" class="icon-btn" id="detailBack" aria-label="رجوع">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+    <h1 id="detailTitle"></h1>
+    <button type="button" class="text-btn" id="detailEdit">تعديل</button>
+  </header>
+  <div id="detailBody" class="detail-body"></div>
+  <div class="fab-space"></div>
+</main>
+
+<div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
+  <form id="form" novalidate>
+    <h2 id="sheetTitle">جمعية جديدة</h2>
+
+    <label class="field">
+      <span>اسم الجمعية</span>
+      <input id="fName" type="text" maxlength="40" autocomplete="off" placeholder="مثال: جمعية الشغل">
+    </label>
+
+    <div class="field">
+      <span>لون الصفحة</span>
+      <div class="swatches" id="fColors" role="radiogroup" aria-label="لون الصفحة"></div>
+    </div>
+
+    <label class="field">
+      <span>تاريخ أول قسط</span>
+      <input id="fStart" type="date">
+    </label>
+
+    <div class="field-row">
+      <label class="field">
+        <span>القسط الشهري</span>
+        <input id="fAmount" type="number" inputmode="decimal" min="0" step="any" placeholder="625">
+      </label>
+      <label class="field">
+        <span>عدد الشهور</span>
+        <input id="fMonths" type="number" inputmode="numeric" min="1" max="240" step="1" placeholder="40">
+      </label>
+    </div>
+
+    <label class="field">
+      <span>شهر الاستلام</span>
+      <select id="fPayout"></select>
+    </label>
+
+    <label class="field">
+      <span>ملاحظة (اختياري)</span>
+      <textarea id="fNote" rows="2" maxlength="200" placeholder="مثال: معايا في الجمعية 4 أفراد"></textarea>
+    </label>
+
+    <p class="form-error" id="formError" hidden></p>
+
+    <div class="sheet-actions">
+      <button type="button" id="deleteBtn" class="btn danger" hidden>حذف</button>
+      <button type="button" id="cancelBtn" class="btn ghost">إلغاء</button>
+      <button type="submit" class="btn primary">حفظ</button>
+    </div>
+  </form>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
