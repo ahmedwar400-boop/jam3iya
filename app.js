@@ -451,15 +451,38 @@
     return n + ' جمعية';
   }
 
+  const PIN_KEY = 'jam3iya.pin.v1';
+
+  function readPin() {
+    try { return localStorage.getItem(PIN_KEY) || ''; } catch (e) { return ''; }
+  }
+  function writePin(id) {
+    try {
+      if (id) localStorage.setItem(PIN_KEY, id);
+      else localStorage.removeItem(PIN_KEY);
+    } catch (e) {}
+  }
+
+  function visibleGroups() {
+    const pin = readPin();
+    if (pin) {
+      const g = getGroup(pin);
+      if (g) return [g];
+      writePin('');
+    }
+    return state.groups;
+  }
+
   function renderGarden() {
     const box = $('#garden');
-    if (state.groups.length < 2) { box.hidden = true; box.innerHTML = ''; return; }
+    const list = visibleGroups();
+    if (list.length < 2 && !readPin()) { box.hidden = true; box.innerHTML = ''; return; }
     let best = null;
-    state.groups.forEach(function (g) {
+    list.forEach(function (g) {
       const s = stats(g);
       if (!best || s.pct > best.pct) best = { id: g.id, pct: s.pct };
     });
-    box.innerHTML = state.groups.map(function (g) {
+    box.innerHTML = list.map(function (g) {
       const s = stats(g);
       const pct = Math.round(s.pct);
       return '<button type="button" class="garden-item' + (g.id === best.id && pct > 0 ? ' lead' : '') + '" data-id="' + esc(g.id) + '">' +
@@ -479,10 +502,19 @@
     const list = $('#list');
     const empty = $('#empty');
     list.innerHTML = '';
-    $('#homeCount').textContent = state.groups.length ? countLabel(state.groups.length) : '';
+    const pinned = !!readPin();
+    $('#homeCount').textContent = pinned ? 'مثبّتة' : (state.groups.length ? countLabel(state.groups.length) : '');
+    if (pinned) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'show-all';
+      chip.textContent = 'عرض كل الجمعيات';
+      chip.addEventListener('click', function () { writePin(''); render(); });
+      list.appendChild(chip);
+    }
     empty.hidden = state.groups.length > 0;
 
-    state.groups.forEach(function (g) {
+    visibleGroups().forEach(function (g) {
       const s = stats(g);
       const pct = s.total > 0 ? Math.min(100, Math.round((s.paid / s.total) * 100)) : 0;
 
@@ -509,6 +541,18 @@
         '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
         '<div class="card-row"><span>المدفوع <b>' + esc(fmt(s.paid)) + '</b> من <b>' + esc(fmt(s.total)) + '</b></span></div>' +
         '<div class="card-next' + (s.nextMonth ? '' : ' done') + '">' + esc(nextLine) + '</div>';
+
+      const pin = document.createElement('span');
+      pin.className = 'card-pin' + (readPin() === g.id ? ' on' : '');
+      pin.setAttribute('role', 'button');
+      pin.setAttribute('aria-label', readPin() === g.id ? 'شيل التثبيت' : 'ثبّت الجمعية دي في الرئيسية');
+      pin.textContent = '📌';
+      pin.addEventListener('click', function (e) {
+        e.stopPropagation();
+        writePin(readPin() === g.id ? '' : g.id);
+        render();
+      });
+      card.appendChild(pin);
 
       card.addEventListener('click', function () { location.hash = '#/g/' + g.id; });
       list.appendChild(card);
