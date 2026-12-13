@@ -672,85 +672,87 @@
   const BAR_PATH = 'M 44 158 L 68 46 Q 70 36 80 36 L 220 36 Q 230 36 232 46 L 256 158 Q 258 168 248 168 L 52 168 Q 42 168 44 158 Z';
   const BAR_TOP = 36;
   const BAR_H = 132;
-  const MILESTONE_TEXT = ['لسه فاضية', 'ربع السبيكة', 'نص السبيكة', 'قربت تخلص', 'السبيكة كاملة'];
+  const MILESTONE_TEXT = ['بذرة في الأرض', 'برعم صغير', 'نبتة صغيرة', 'نمت كويس', 'قربت تثمر', 'ثمرت 🪙'];
 
   let lastPct = 0;
 
   function milestoneOf(pct) {
-    if (pct >= 100) return 4;
-    if (pct >= 75) return 3;
-    if (pct >= 50) return 2;
-    if (pct >= 25) return 1;
+    if (pct >= 100) return 5;
+    if (pct >= 75) return 4;
+    if (pct >= 50) return 3;
+    if (pct >= 25) return 2;
+    if (pct > 0) return 1;
     return 0;
   }
 
-  function coinSVG(cx, cy) {
-    return '<circle cx="' + cx + '" cy="' + cy + '" r="9.5" fill="url(#gCoin)"/>' +
-      '<circle cx="' + cx + '" cy="' + cy + '" r="9.5" fill="none" stroke="#7a5510" stroke-opacity=".4" stroke-width="1"/>' +
-      '<ellipse cx="' + (cx - 2) + '" cy="' + (cy - 3) + '" rx="3.6" ry="2" fill="#fff" opacity=".4"/>';
+  const STEM_LEN = 210;
+
+  function leafPath(side, y) {
+    const x = side;
+    return '<path class="plant-leaf" data-at="' + (y === 232 ? 0.2 : y === 190 ? 0.42 : y === 148 ? 0.62 : 0.84) + '" d="M150 ' + y +
+      ' C' + (150 + x * 8) + ' ' + (y - 28) + ' ' + (150 + x * 52) + ' ' + (y - 32) + ' ' + (150 + x * 64) + ' ' + (y - 2) +
+      ' C' + (150 + x * 46) + ' ' + (y + 20) + ' ' + (150 + x * 12) + ' ' + (y + 12) + ' 150 ' + y + ' Z"/>';
   }
 
-  function handSVG() {
-    return '<g class="hand-shape">' +
-      '<rect x="-4" y="16" width="28" height="28" rx="11"/>' +
-      '<ellipse cx="8" cy="30" rx="20" ry="16"/>' +
-      '<rect x="-28" y="13" width="32" height="9.5" rx="4.8"/>' +
-      '<rect x="-32" y="24" width="34" height="9.5" rx="4.8"/>' +
-      '<rect x="-28" y="35" width="30" height="9.5" rx="4.8"/>' +
-      '<rect x="-20" y="45" width="24" height="8.5" rx="4.2"/>' +
-      '<rect x="-2" y="4" width="22" height="9.5" rx="4.8" transform="rotate(-18 9 9)"/>' +
-      '</g>';
-  }
-
-  function goldSVG(pct) {
-    const off = r2(BAR_H * (1 - pct / 100));
-    return '<svg class="gold-svg" viewBox="0 0 300 200" aria-hidden="true">' +
+  function plantSVG(pct) {
+    const g = Math.max(0, Math.min(1, pct / 100));
+    const off = r2(STEM_LEN * (1 - g));
+    const leaf = function (side, y) {
+      const at = y === 232 ? 0.2 : y === 190 ? 0.42 : y === 148 ? 0.62 : 0.84;
+      return leafPath(side, y).replace('data-at="' + at + '"', 'data-at="' + at + '" style="opacity:' + (g >= at ? 1 : 0) + '"');
+    };
+    return '<svg class="plant-svg" viewBox="0 0 300 300" aria-hidden="true">' +
         '<defs>' +
-          '<linearGradient id="gGold" x1="0" y1="0" x2=".3" y2="1">' +
-            '<stop offset="0" stop-color="#ffe9a8"/>' +
-            '<stop offset=".5" stop-color="#eec24b"/>' +
-            '<stop offset="1" stop-color="#a9790f"/>' +
+          '<linearGradient id="pLeaf" x1="0" y1="0" x2="0.3" y2="1">' +
+            '<stop offset="0" stop-color="#22b394"/><stop offset="1" stop-color="#0a6b57"/>' +
           '</linearGradient>' +
-          '<linearGradient id="gTop" x1="0" y1="0" x2="0" y2="1">' +
-            '<stop offset="0" stop-color="#fff7d2"/>' +
-            '<stop offset="1" stop-color="#f3cd63"/>' +
+          '<linearGradient id="pGold" x1="0" y1="0" x2="0.4" y2="1">' +
+            '<stop offset="0" stop-color="#ffeaa9"/><stop offset=".5" stop-color="#eec24b"/><stop offset="1" stop-color="#b8860b"/>' +
           '</linearGradient>' +
-          '<linearGradient id="gCoin" x1="0" y1="0" x2="1" y2="1">' +
-            '<stop offset="0" stop-color="#ffeeb0"/>' +
-            '<stop offset="1" stop-color="#c9971c"/>' +
+          '<linearGradient id="pSoil" x1="0" y1="0" x2="0" y2="1">' +
+            '<stop offset="0" stop-color="#cfd9d5"/><stop offset="1" stop-color="#b9c6c1"/>' +
           '</linearGradient>' +
-          '<pattern id="gSeam" width="10" height="14" patternUnits="userSpaceOnUse">' +
-            '<line x1="0" y1="13.5" x2="10" y2="13.5" stroke="#8a6210" stroke-opacity=".16" stroke-width="1"/>' +
-          '</pattern>' +
-          '<clipPath id="gClip"><path d="' + BAR_PATH + '"/></clipPath>' +
         '</defs>' +
-        '<ellipse cx="150" cy="176" rx="96" ry="7" fill="currentColor" opacity=".07"/>' +
-        '<g class="gold-hand" transform="translate(240,4) rotate(16)">' + handSVG() + '</g>' +
-        '<g class="gold-coin">' + coinSVG(196, 21) + '</g>' +
-        '<path class="gold-mold" d="' + BAR_PATH + '"/>' +
-        '<g clip-path="url(#gClip)">' +
-          '<g class="bar-fill" style="transform:translateY(' + off + 'px)">' +
-            '<rect x="0" y="' + BAR_TOP + '" width="300" height="' + BAR_H + '" fill="url(#gGold)"/>' +
-            '<rect x="0" y="' + BAR_TOP + '" width="300" height="' + BAR_H + '" fill="url(#gSeam)"/>' +
-            '<rect x="0" y="' + BAR_TOP + '" width="300" height="5" fill="url(#gTop)" opacity=".95"/>' +
-          '</g>' +
-          '<rect class="bar-gleam" x="-140" y="0" width="70" height="200" fill="#fff" opacity="0"/>' +
+        '<ellipse cx="150" cy="288" rx="74" ry="13" fill="url(#pSoil)" opacity=".55"/>' +
+        '<path class="plant-stem" d="M150 286 C150 244 148 196 150 152 C151 120 150 98 150 80" style="stroke-dasharray:' + STEM_LEN + ';stroke-dashoffset:' + off + '"/>' +
+        leaf(1, 232) + leaf(-1, 190) + leaf(1, 148) + leaf(-1, 106) +
+        '<g class="plant-bud" style="opacity:' + (g >= 0.9 ? 1 : 0) + '">' +
+          '<ellipse cx="150" cy="74" rx="16" ry="12" fill="#e8b93a"/>' +
         '</g>' +
-        '<circle class="gold-ripple" cx="196" cy="124" r="7" fill="none"/>' +
+        '<g class="plant-coin" style="opacity:' + (g >= 1 ? 1 : 0) + '">' +
+          '<circle cx="150" cy="62" r="27" fill="url(#pGold)"/>' +
+          '<circle cx="150" cy="62" r="27" fill="none" stroke="#8a6210" stroke-opacity=".32" stroke-width="3"/>' +
+          '<circle cx="150" cy="62" r="17" fill="none" stroke="#fff" stroke-opacity=".38" stroke-width="3"/>' +
+          '<ellipse cx="140" cy="50" rx="9" ry="5" fill="#fff" opacity=".45"/>' +
+        '</g>' +
+        '<g class="plant-spark">' +
+          '<circle cx="96" cy="70" r="4" fill="#eec24b"/>' +
+          '<circle cx="210" cy="92" r="3" fill="#22b394"/>' +
+          '<circle cx="196" cy="40" r="3.4" fill="#eec24b"/>' +
+          '<circle cx="104" cy="118" r="2.6" fill="#22b394"/>' +
+        '</g>' +
+        '<g class="plant-drop">' + coinSVG(214, 26) + '</g>' +
       '</svg>';
+  }
+
+  function coinSVG(cx, cy) {
+    return '<circle cx="' + cx + '" cy="' + cy + '" r="10" fill="url(#pGold)"/>' +
+      '<circle cx="' + cx + '" cy="' + cy + '" r="10" fill="none" stroke="#7a5510" stroke-opacity=".4" stroke-width="1.2"/>' +
+      '<ellipse cx="' + (cx - 2) + '" cy="' + (cy - 3) + '" rx="3.6" ry="2" fill="#fff" opacity=".45"/>';
   }
 
   function goldCardHTML(g, s) {
     const pct = Math.round(s.pct);
+    const stage = MILESTONE_TEXT[milestoneOf(pct)];
     return '<section class="gold-card' + (pct >= 100 ? ' full' : '') + '" id="goldCard" data-pct="' + pct + '">' +
         '<div class="gold-head">' +
-          '<span class="gold-label">السبيكة بتتكوّن</span>' +
+          '<span class="gold-label">نبتتك بتكبر مع كل قسط</span>' +
           '<b class="gold-pct" data-gold-pct>' + pct + '%</b>' +
         '</div>' +
-        '<div class="gold-stage" id="goldStage">' + goldSVG(pct) + '</div>' +
+        '<div class="gold-stage" id="goldStage">' + plantSVG(pct) + '</div>' +
         '<div class="gold-foot">' +
           '<span data-gold-paid>' + esc(fmt(s.paid)) + ' من ' + esc(fmt(s.total)) + '</span>' +
-          '<span class="gold-badge" data-gold-badge>' + MILESTONE_TEXT[milestoneOf(pct)] + '</span>' +
+          '<span class="gold-badge" data-gold-badge>' + esc(stage) + '</span>' +
         '</div>' +
       '</section>';
   }
@@ -760,79 +762,44 @@
     if (!card) return;
     const pct = Math.max(0, Math.min(100, s.pct));
     const pctInt = Math.round(pct);
+    const g01 = pct / 100;
     card.setAttribute('data-pct', String(pctInt));
     card.classList.toggle('full', pctInt >= 100);
     const pctEl = $('[data-gold-pct]', card);
     if (pctEl) pctEl.textContent = pctInt + '%';
     const paidEl = $('[data-gold-paid]', card);
     if (paidEl) paidEl.textContent = fmt(s.paid) + ' من ' + fmt(s.total);
+    const stage = MILESTONE_TEXT[milestoneOf(pctInt)];
     const badge = $('[data-gold-badge]', card);
-    if (badge) badge.textContent = (pctInt > 0 && pctInt < 25) ? 'البداية' : MILESTONE_TEXT[milestoneOf(pctInt)];
-    const fill = $('.bar-fill', card);
-    if (fill) fill.style.transform = 'translateY(' + r2(BAR_H * (1 - pct / 100)) + 'px)';
+    if (badge) badge.textContent = stage;
+
+    const stem = $('.plant-stem', card);
+    if (stem) stem.style.strokeDashoffset = String(r2(STEM_LEN * (1 - g01)));
+    Array.prototype.forEach.call(card.querySelectorAll('.plant-leaf'), function (lv) {
+      const at = Number(lv.getAttribute('data-at')) || 0;
+      lv.style.opacity = g01 >= at ? '1' : '0';
+    });
+    const bud = $('.plant-bud', card);
+    if (bud) bud.style.opacity = g01 >= 0.9 ? '1' : '0';
+    const coin = $('.plant-coin', card);
+    if (coin) coin.style.opacity = g01 >= 1 ? '1' : '0';
 
     if (opts && opts.drop) {
-      const stage = $('#goldStage');
-      if (stage) {
-        stage.classList.remove('drop');
-        void stage.offsetWidth;
-        stage.classList.add('drop');
-        setTimeout(function () { stage.classList.remove('drop'); }, 1000);
+      const stageEl = $('#goldStage');
+      if (stageEl) {
+        stageEl.classList.remove('drop');
+        void stageEl.offsetWidth;
+        stageEl.classList.add('drop');
+        setTimeout(function () { stageEl.classList.remove('drop'); }, 1000);
       }
       if (opts.levelUp) {
         card.classList.remove('levelup');
         void card.offsetWidth;
         card.classList.add('levelup');
         setTimeout(function () { card.classList.remove('levelup'); }, 1300);
-        toast('تم ✓ ' + MILESTONE_TEXT[milestoneOf(pctInt)]);
+        toast(pctInt >= 100 ? 'مبروك! النبتة ثمرت 🪙' : 'تم ✓ ' + stage);
       }
     }
-  }
-
-  function methodSelect(g, i, paid) {
-    const stored = g.methods[String(i)];
-    const fallback = g.lastMethod || 'cash';
-    let opts = '';
-    if (!stored && paid > 0) opts += '<option value="" selected>غير محدد</option>';
-    METHODS.forEach(function (m) {
-      const sel = stored ? m.key === stored : (!stored && paid <= 0 && m.key === fallback);
-      opts += '<option value="' + m.key + '"' + (sel ? ' selected' : '') + '>' + m.label + '</option>';
-    });
-    return '<select data-method="' + i + '" aria-label="طريقة سداد الشهر ' + i + '">' + opts + '</select>';
-  }
-
-  function onMethodChange(e) {
-    const sel = e.target;
-    if (!sel || sel.tagName !== 'SELECT' || !sel.hasAttribute('data-method')) return;
-    const g = getGroup(currentId);
-    if (!g) return;
-    const i = sel.getAttribute('data-method');
-    const v = sel.value;
-    if (v && METHOD_LABEL[v]) {
-      g.methods[i] = v;
-      g.lastMethod = v;
-    } else {
-      delete g.methods[i];
-    }
-    saveNow();
-  }
-
-  function onNoteInput(e) {
-    const el = e.target;
-    if (!el || el.tagName !== 'TEXTAREA' || !el.hasAttribute('data-note')) return;
-    const g = getGroup(currentId);
-    if (!g) return;
-    const i = el.getAttribute('data-note');
-    const v = String(el.value || '').slice(0, 200).trim();
-    if (v) g.notes[i] = v;
-    else delete g.notes[i];
-    autoGrow(el);
-    saveSoon();
-  }
-
-  function autoGrow(el) {
-    el.style.height = 'auto';
-    el.style.height = Math.min(120, el.scrollHeight) + 'px';
   }
 
   /* ================= detail ================= */

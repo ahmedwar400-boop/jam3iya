@@ -619,3 +619,20 @@ html.locked body{overflow:hidden}
 
 /* hidden must win over any display rule */
 [hidden]{display:none !important}
+
+/* ---------- growing plant progress ---------- */
+.plant-svg{display:block;width:100%;height:auto}
+.plant-stem{fill:none;stroke:#0e7c66;stroke-width:9;stroke-linecap:round;transition:stroke-dashoffset .95s cubic-bezier(.22,.9,.24,1)}
+.plant-leaf{fill:url(#pLeaf);transition:opacity .5s ease}
+.plant-bud,.plant-coin{transition:opacity .5s ease}
+.plant-spark{opacity:0}
+.gold-card.full .plant-spark{animation:sparkle 2.8s ease-in-out infinite}
+@keyframes sparkle{0%,100%{opacity:0}30%{opacity:1}65%{opacity:.25}}
+.plant-drop{opacity:0}
+.gold-stage.drop .plant-drop{animation:coinFall .95s cubic-bezier(.45,.05,.75,.55)}
+@keyframes coinFall{
+  0%{opacity:1;transform:translateY(0)}
+  70%{opacity:1;transform:translateY(196px)}
+  100%{opacity:0;transform:translateY(212px)}
+}
+.gold-card.full .gold-badge{background:var(--accent-soft);color:var(--accent)}
