@@ -16,6 +16,19 @@
   const PATTERN_MIN = 4;
   const LOCK_ITER = 120000;
 
+  const METHODS = [
+    { key: 'cash', label: 'نقدي' },
+    { key: 'transfer', label: 'تحويل' },
+    { key: 'vodafone', label: 'فودافون كاش' },
+    { key: 'other', label: 'أخرى' }
+  ];
+  const METHOD_LABEL = {};
+  METHODS.forEach(function (m) { METHOD_LABEL[m.key] = m.label; });
+
+  function methodLabel(key) {
+    return METHOD_LABEL[key] || 'غير محدد';
+  }
+
   const numberFmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
   const monthFmt = new Intl.DateTimeFormat('ar-EG', { month: 'long', year: 'numeric', timeZone: 'UTC', numberingSystem: 'latn' });
   const dayFmt = new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC', numberingSystem: 'latn' });
@@ -190,6 +203,15 @@
     let remindDay = parseInt(g.remindDay, 10);
     if (!(remindDay >= 1 && remindDay <= 28)) remindDay = 1;
 
+    const methods = {};
+    if (g.methods && typeof g.methods === 'object') {
+      Object.keys(g.methods).forEach(function (k) {
+        const idx = parseInt(k, 10);
+        if (idx >= 1 && idx <= MAX_MONTHS && METHOD_LABEL[g.methods[k]]) methods[String(idx)] = g.methods[k];
+      });
+    }
+    const lastMethod = METHOD_LABEL[g.lastMethod] ? g.lastMethod : 'cash';
+
     const mode = g.mode === 'yearly' || g.mode === 'custom' ? g.mode : 'fixed';
     const incRaw = g.increase && typeof g.increase === 'object' ? g.increase : {};
     const incType = incRaw.type === 'amt' ? 'amt' : 'pct';
@@ -220,7 +242,9 @@
       remindDay: remindDay,
       note: String(g.note || '').slice(0, 200),
       createdAt: Number(g.createdAt) || Date.now(),
-      payments: payments
+      payments: payments,
+      methods: methods,
+      lastMethod: lastMethod
     };
   }
 
@@ -740,6 +764,34 @@
     }
   }
 
+  function methodSelect(g, i, paid) {
+    const stored = g.methods[String(i)];
+    const fallback = g.lastMethod || 'cash';
+    let opts = '';
+    if (!stored && paid > 0) opts += '<option value="" selected>غير محدد</option>';
+    METHODS.forEach(function (m) {
+      const sel = stored ? m.key === stored : (!stored && paid <= 0 && m.key === fallback);
+      opts += '<option value="' + m.key + '"' + (sel ? ' selected' : '') + '>' + m.label + '</option>';
+    });
+    return '<select data-method="' + i + '" aria-label="طريقة سداد الشهر ' + i + '">' + opts + '</select>';
+  }
+
+  function onMethodChange(e) {
+    const sel = e.target;
+    if (!sel || sel.tagName !== 'SELECT' || !sel.hasAttribute('data-method')) return;
+    const g = getGroup(currentId);
+    if (!g) return;
+    const i = sel.getAttribute('data-method');
+    const v = sel.value;
+    if (v && METHOD_LABEL[v]) {
+      g.methods[i] = v;
+      g.lastMethod = v;
+    } else {
+      delete g.methods[i];
+    }
+    saveNow();
+  }
+
   /* ================= detail ================= */
 
   function renderDetail(g) {
@@ -803,6 +855,9 @@
             '<input type="number" inputmode="decimal" min="0" step="any" value="' + (paid ? paid : '') + '" placeholder="0" data-month="' + i + '" aria-label="المدفوع في الشهر ' + i + '">' +
           '</label>' +
           '<div class="stat end"><span>المتبقي</span><b>' + esc(fmt(Math.max(0, r2(amt - paid)))) + '</b></div>' +
+        '</div>' +
+        '<div class="mrow-method' + (paid > 0 ? '' : ' off') + '">' +
+          '<span>طريقة السداد</span>' + methodSelect(g, i, paid) +
         '</div>';
 
       frag.appendChild(row);
@@ -812,6 +867,7 @@
 
     body.addEventListener('input', onPaidInput);
     body.addEventListener('change', onPaidChange);
+    body.addEventListener('change', onMethodChange);
     $('#csvOne').addEventListener('click', function () { exportCSV([g], 'jam3iya'); });
     $('#editFromBody').addEventListener('click', function () { openSheet(g.id); });
   }
@@ -843,6 +899,12 @@
 
     const g = getGroup(currentId);
     if (!g) return;
+    const i = parseInt(input.getAttribute('data-month'), 10);
+    const paid = r2(g.payments[String(i)] || 0);
+    if (paid > 0 && !g.methods[String(i)]) {
+      g.methods[String(i)] = g.lastMethod || 'cash';
+      saveSoon();
+    }
     const s = stats(g);
     const nowPct = Math.round(s.pct);
     const levelUp = milestoneOf(nowPct) > milestoneOf(lastPct);
@@ -858,6 +920,9 @@
 
     const rem = $('.stat.end b', row);
     if (rem) rem.textContent = fmt(Math.max(0, r2(amountForMonth(g, i) - paid)));
+
+    const methodRow = $('.mrow-method', row);
+    if (methodRow) methodRow.classList.toggle('off', !(paid > 0));
 
     const chip = $('.chip:not(.payout)', row);
     if (chip) {
@@ -1227,7 +1292,7 @@
 
   function exportCSV(groups, namePrefix) {
     const rows = [];
-    rows.push(['الجمعية', 'الشهر', 'تاريخ الاستحقاق', 'القسط', 'المدفوع', 'المتبقي', 'الحالة']);
+    rows.push(['الجمعية', 'الشهر', 'تاريخ الاستحقاق', 'القسط', 'المدفوع', 'طريقة السداد', 'المتبقي', 'الحالة']);
 
     groups.forEach(function (g) {
       for (let i = 1; i <= g.months; i++) {
@@ -1240,6 +1305,7 @@
           addMonthsISO(g.start, i - 1),
           amountForMonth(g, i),
           paid,
+          methodLabel(g.methods[String(i)]),
           Math.max(0, r2(amountForMonth(g, i) - paid)),
           label
         ]);
