@@ -595,3 +595,13 @@ html.locked body{overflow:hidden}
   font-weight:600;color:var(--text);background:var(--card-2);border:1px solid var(--line);border-radius:11px;
 }
 .mrow-method select:focus{outline:none;border-color:var(--accent)}
+
+/* ---------- payment note ---------- */
+.mrow-note{
+  display:block;width:100%;margin-top:8px;min-height:40px;padding:9px 11px;
+  font-family:inherit;font-size:13px;line-height:1.5;color:var(--text);
+  background:var(--card-2);border:1px dashed var(--line);border-radius:11px;
+  resize:none;overflow:hidden;
+}
+.mrow-note:focus{outline:none;border-style:solid;border-color:var(--accent)}
+.mrow-note::placeholder{color:var(--muted);opacity:.7}

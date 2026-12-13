@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE = 'jam3iya-v4';
+const CACHE = 'jam3iya-v5';
 const ASSETS = [
   './',
   './index.html',

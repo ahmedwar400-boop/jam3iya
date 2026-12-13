@@ -212,6 +212,15 @@
     }
     const lastMethod = METHOD_LABEL[g.lastMethod] ? g.lastMethod : 'cash';
 
+    const notes = {};
+    if (g.notes && typeof g.notes === 'object') {
+      Object.keys(g.notes).forEach(function (k) {
+        const idx = parseInt(k, 10);
+        const v = String(g.notes[k] == null ? '' : g.notes[k]).slice(0, 200).trim();
+        if (idx >= 1 && idx <= MAX_MONTHS && v) notes[String(idx)] = v;
+      });
+    }
+
     const mode = g.mode === 'yearly' || g.mode === 'custom' ? g.mode : 'fixed';
     const incRaw = g.increase && typeof g.increase === 'object' ? g.increase : {};
     const incType = incRaw.type === 'amt' ? 'amt' : 'pct';
@@ -244,7 +253,8 @@
       createdAt: Number(g.createdAt) || Date.now(),
       payments: payments,
       methods: methods,
-      lastMethod: lastMethod
+      lastMethod: lastMethod,
+      notes: notes
     };
   }
 
@@ -792,6 +802,24 @@
     saveNow();
   }
 
+  function onNoteInput(e) {
+    const el = e.target;
+    if (!el || el.tagName !== 'TEXTAREA' || !el.hasAttribute('data-note')) return;
+    const g = getGroup(currentId);
+    if (!g) return;
+    const i = el.getAttribute('data-note');
+    const v = String(el.value || '').slice(0, 200).trim();
+    if (v) g.notes[i] = v;
+    else delete g.notes[i];
+    autoGrow(el);
+    saveSoon();
+  }
+
+  function autoGrow(el) {
+    el.style.height = 'auto';
+    el.style.height = Math.min(120, el.scrollHeight) + 'px';
+  }
+
   /* ================= detail ================= */
 
   function renderDetail(g) {
@@ -858,7 +886,8 @@
         '</div>' +
         '<div class="mrow-method' + (paid > 0 ? '' : ' off') + '">' +
           '<span>طريقة السداد</span>' + methodSelect(g, i, paid) +
-        '</div>';
+        '</div>' +
+        '<textarea class="mrow-note" data-note="' + i + '" rows="1" maxlength="200" placeholder="ملاحظة (اختياري)" aria-label="ملاحظة الشهر ' + i + '">' + esc(g.notes[String(i)] || '') + '</textarea>';
 
       frag.appendChild(row);
     }
@@ -866,8 +895,12 @@
     months.appendChild(frag);
 
     body.addEventListener('input', onPaidInput);
+    body.addEventListener('input', onNoteInput);
     body.addEventListener('change', onPaidChange);
     body.addEventListener('change', onMethodChange);
+    Array.prototype.forEach.call(document.querySelectorAll('#months textarea[data-note]'), function (el) {
+      if (el.value) autoGrow(el);
+    });
     $('#csvOne').addEventListener('click', function () { exportCSV([g], 'jam3iya'); });
     $('#editFromBody').addEventListener('click', function () { openSheet(g.id); });
   }
@@ -1292,7 +1325,7 @@
 
   function exportCSV(groups, namePrefix) {
     const rows = [];
-    rows.push(['الجمعية', 'الشهر', 'تاريخ الاستحقاق', 'القسط', 'المدفوع', 'طريقة السداد', 'المتبقي', 'الحالة']);
+    rows.push(['الجمعية', 'الشهر', 'تاريخ الاستحقاق', 'القسط', 'المدفوع', 'طريقة السداد', 'المتبقي', 'الحالة', 'ملاحظة']);
 
     groups.forEach(function (g) {
       for (let i = 1; i <= g.months; i++) {
@@ -1307,7 +1340,8 @@
           paid,
           methodLabel(g.methods[String(i)]),
           Math.max(0, r2(amountForMonth(g, i) - paid)),
-          label
+          label,
+          g.notes[String(i)] || ''
         ]);
       }
     });
