@@ -192,7 +192,7 @@
 
   /* ================= data ================= */
 
-  let state = { groups: [] };
+  let state = { groups: [], roster: [], role: '' };
   let currentId = null;
   let saveTimer = null;
 
@@ -277,14 +277,25 @@
       const data = JSON.parse(raw);
       const list = data && Array.isArray(data.groups) ? data.groups : [];
       state.groups = list.map(normalizeGroup);
+      const roster = data && Array.isArray(data.roster) ? data.roster : [];
+      state.roster = roster.map(normalizeRoster);
+      state.role = data && (data.role === 'manager' || data.role === 'member') ? data.role : '';
     } catch (e) {
       state.groups = [];
+      state.roster = [];
+      state.role = '';
     }
   }
 
   function saveNow() {
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify({ app: 'jam3iya', version: 1, groups: state.groups }));
+      localStorage.setItem(STORE_KEY, JSON.stringify({
+        app: 'jam3iya',
+        version: 2,
+        role: state.role || '',
+        groups: state.groups,
+        roster: state.roster
+      }));
     } catch (e) {
       alert('مش قادر أحفظ البيانات على الجهاز. المساحة ممكن تكون مليانة.');
     }
@@ -389,11 +400,24 @@
     const m = /^\/g\/([A-Za-z0-9_-]+)$/.exec(h);
     if (m) return { view: 'detail', id: m[1] };
     if (h === '/cal') return { view: 'cal' };
+    const mm = /^\/m\/([A-Za-z0-9_-]+)$/.exec(h);
+    if (mm) return { view: 'mgrDetail', id: mm[1] };
     return { view: 'home' };
   }
 
   function render() {
+    if (!roleNow()) { showRole(); return; }
     const r = route();
+    if (roleNow() === 'manager') {
+      if (r.view === 'mgrDetail') {
+        const g = getRoster(r.id);
+        if (!g) { location.hash = '#/'; return; }
+        showMgrDetail(g);
+        return;
+      }
+      showMgrHome();
+      return;
+    }
     if (r.view === 'detail') {
       const g = getGroup(r.id);
       if (!g) { location.hash = '#/'; return; }
@@ -1840,9 +1864,11 @@
   function exportJSON() {
     const payload = {
       app: 'jam3iya',
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
-      groups: state.groups
+      role: state.role || '',
+      groups: state.groups,
+      roster: state.roster
     };
     download('jam3iya-backup-' + todayISO() + '.json', JSON.stringify(payload, null, 2), 'application/json');
   }
@@ -1858,18 +1884,24 @@
         return;
       }
       const list = Array.isArray(data) ? data : (data && Array.isArray(data.groups) ? data.groups : null);
-      if (!list) {
+      const rawRoster = (!Array.isArray(data) && data && Array.isArray(data.roster)) ? data.roster : null;
+      if (!list && !rawRoster) {
         alert('الملف مش فيه بيانات جمعيات.');
         return;
       }
-      const cleaned = list.map(normalizeGroup);
-      if (!cleaned.length) {
+      const cleaned = (list || []).map(normalizeGroup);
+      const cleanedRoster = rawRoster ? rawRoster.map(normalizeRoster).filter(function (g) { return g.members.length > 0; }) : null;
+      if (!cleaned.length && !(cleanedRoster && cleanedRoster.length)) {
         alert('الملف فاضي.');
         return;
       }
-      const msg = 'هيتم استبدال البيانات الحالية بـ ' + cleaned.length + ' جمعية من الملف. نكمل؟';
+      let msg = 'هيتم استبدال البيانات الحالية بـ ' + cleaned.length + ' جمعية';
+      if (cleanedRoster) msg += ' و ' + cleanedRoster.length + ' جمعية بتديرها';
+      msg += ' من الملف. نكمل؟';
       if (!confirm(msg)) return;
       state.groups = cleaned;
+      if (cleanedRoster) state.roster = cleanedRoster;
+      if (!Array.isArray(data) && data && (data.role === 'manager' || data.role === 'member') && !roleNow()) state.role = data.role;
       saveNow();
       if (location.hash !== '#/') location.hash = '#/';
       else render();
@@ -2409,6 +2441,7 @@
 
   function openSettings() {
     refreshLockUI();
+    refreshRoleUI();
     buildRowPicks();
     $('#typeChooser').hidden = true;
     $('#settingsBackdrop').hidden = false;
@@ -2437,10 +2470,803 @@
     toast('اتشال القفل. بياناتك زي ما هي.');
   }
 
+  /* ================= مدير الجمعية ================= */
+
+  let mgrTab = 'turn';
+  let mgrMonth = 1;
+  let mgrMonthFor = '';
+  let draftMgr = null;
+
+  function roleNow() {
+    if (state.role === 'manager') return 'manager';
+    if (state.role === 'member') return 'member';
+    return '';
+  }
+
+  function normalizeMember(raw) {
+    const m = raw && typeof raw === 'object' ? raw : {};
+    return {
+      id: (typeof m.id === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(m.id)) ? m.id : uid(),
+      name: String(m.name == null ? '' : m.name).slice(0, 40).trim(),
+      phone: String(m.phone == null ? '' : m.phone).slice(0, 25).trim()
+    };
+  }
+
+  function normalizeRoster(raw) {
+    const g = raw && typeof raw === 'object' ? raw : {};
+    const members = (Array.isArray(g.members) ? g.members : []).map(normalizeMember).filter(function (m) { return !!m.name; });
+    const paid = {};
+    if (g.paid && typeof g.paid === 'object') {
+      Object.keys(g.paid).forEach(function (k) {
+        const idx = parseInt(k, 10);
+        if (!(idx >= 1 && idx <= MAX_MONTHS)) return;
+        const row = g.paid[k];
+        if (!row || typeof row !== 'object') return;
+        const clean = {};
+        Object.keys(row).forEach(function (mid) {
+          const cell = row[mid];
+          if (!cell || typeof cell !== 'object') return;
+          clean[mid] = {
+            method: METHOD_LABEL[cell.method] ? cell.method : 'cash',
+            note: String(cell.note == null ? '' : cell.note).slice(0, 200).trim(),
+            at: String(cell.at || '')
+          };
+        });
+        if (Object.keys(clean).length) paid[String(idx)] = clean;
+      });
+    }
+    return {
+      id: (typeof g.id === 'string' && g.id) ? g.id : uid(),
+      name: String(g.name == null ? '' : g.name).slice(0, 40).trim() || 'جمعية',
+      color: isHex(g.color) ? g.color : DEFAULT_COLOR,
+      icon: isIcon(g.icon) ? g.icon : '',
+      amount: Math.max(0, r2(g.amount)),
+      start: isISO(g.start) ? g.start : todayISO(),
+      note: String(g.note == null ? '' : g.note).slice(0, 200),
+      members: members,
+      paid: paid,
+      createdAt: Number(g.createdAt) || Date.now()
+    };
+  }
+
+  function getRoster(id) {
+    for (let i = 0; i < state.roster.length; i++) if (state.roster[i].id === id) return state.roster[i];
+    return null;
+  }
+
+  function rosterMonths(g) { return g.members.length; }
+  function rosterDate(g, i) { return addMonthsISO(g.start, i - 1); }
+  function rosterPot(g) { return r2(g.amount * rosterMonths(g)); }
+
+  function cellOf(g, i, mid) {
+    const row = g.paid[String(i)];
+    return (row && row[mid]) ? row[mid] : null;
+  }
+
+  function setCell(g, i, mid, on) {
+    const key = String(i);
+    if (!on) {
+      if (g.paid[key]) {
+        delete g.paid[key][mid];
+        if (!Object.keys(g.paid[key]).length) delete g.paid[key];
+      }
+      return;
+    }
+    if (!g.paid[key]) g.paid[key] = {};
+    if (!g.paid[key][mid]) g.paid[key][mid] = { method: 'cash', note: '', at: todayISO() };
+  }
+
+  function rosterStats(g) {
+    const n = rosterMonths(g);
+    const per = r2(g.amount);
+    const monthExpected = r2(per * n);
+    const total = r2(monthExpected * n);
+    let collected = 0, cells = 0;
+    for (let i = 1; i <= n; i++) {
+      const row = g.paid[String(i)] || {};
+      g.members.forEach(function (m) {
+        if (row[m.id]) { collected += per; cells++; }
+      });
+    }
+    collected = r2(collected);
+    return {
+      months: n,
+      per: per,
+      monthExpected: monthExpected,
+      total: total,
+      collected: collected,
+      remaining: Math.max(0, r2(total - collected)),
+      cells: cells,
+      allCells: n * n,
+      pct: total > 0 ? Math.max(0, Math.min(100, (collected / total) * 100)) : 0
+    };
+  }
+
+  function monthCollected(g, i) {
+    const row = g.paid[String(i)] || {};
+    let c = 0;
+    g.members.forEach(function (m) { if (row[m.id]) c += g.amount; });
+    return r2(c);
+  }
+
+  function monthPaidCount(g, i) {
+    const row = g.paid[String(i)] || {};
+    let c = 0;
+    g.members.forEach(function (m) { if (row[m.id]) c++; });
+    return c;
+  }
+
+  function datePassed(iso) {
+    const a = parseISO(iso), t = parseISO(todayISO());
+    if (!a || !t) return false;
+    return Date.UTC(a.y, a.m - 1, a.d) <= Date.UTC(t.y, t.m - 1, t.d);
+  }
+
+  function currentTurnIndex(g) {
+    const n = rosterMonths(g);
+    for (let i = n; i >= 1; i--) {
+      if (datePassed(rosterDate(g, i))) return i;
+    }
+    return 0;
+  }
+
+  function memberStats(g, idx) {
+    const m = g.members[idx];
+    const n = rosterMonths(g);
+    let paidMonths = 0, missed = 0, paidTotal = 0;
+    for (let i = 1; i <= n; i++) {
+      if (cellOf(g, i, m.id)) { paidMonths++; paidTotal += g.amount; }
+      else if (datePassed(rosterDate(g, i))) missed++;
+    }
+    return {
+      member: m,
+      order: idx + 1,
+      turnDate: rosterDate(g, idx + 1),
+      paidMonths: paidMonths,
+      missed: missed,
+      paidTotal: r2(paidTotal),
+      expected: r2(g.amount * n)
+    };
+  }
+
+  function telHref(phone) {
+    const clean = String(phone || '').replace(/[^\d+]/g, '');
+    return clean ? 'tel:' + clean : '';
+  }
+
+  function memberLabel(n) {
+    if (n === 1) return 'مشترك واحد';
+    if (n === 2) return 'مشتركين';
+    if (n >= 3 && n <= 10) return n + ' مشتركين';
+    return n + ' مشترك';
+  }
+
+  /* ---------- the role choice ---------- */
+
+  function showRole() {
+    $('#viewHome').hidden = true;
+    $('#viewDetail').hidden = true;
+    $('#viewCal').hidden = true;
+    $('#viewMgrHome').hidden = true;
+    $('#viewMgr').hidden = true;
+    $('#viewRole').hidden = false;
+    applyTheme(null);
+    document.title = 'جمعية خير';
+    window.scrollTo(0, 0);
+  }
+
+  function setRole(role) {
+    if (role !== 'manager' && role !== 'member') return;
+    state.role = role;
+    saveNow();
+    if (location.hash && location.hash !== '#/') location.hash = '#/';
+    else render();
+    toast(role === 'manager' ? 'اتحولت لوضع مدير الجمعية' : 'اتحولت لوضع المشترك');
+  }
+
+  /* ---------- manager home ---------- */
+
+  function renderMgrHome() {
+    const list = $('#mgrList');
+    const empty = $('#mgrEmpty');
+    const total = state.roster.length;
+    $('#mgrCount').textContent = total ? countLabel(total) : '';
+    empty.hidden = total > 0;
+    list.innerHTML = state.roster.map(function (g) {
+      const s = rosterStats(g);
+      const cur = currentTurnIndex(g);
+      const curM = cur ? g.members[cur - 1] : null;
+      const nextLine = !s.months
+        ? 'ضيف المشتركين'
+        : (curM ? 'الدور دلوقتي: ' + curM.name + ' — ' + fmtMonthYear(rosterDate(g, cur)) : 'الجمعية لسه ما بدأتش — ' + fmtMonthYear(rosterDate(g, 1)));
+      return '<button type="button" class="card" data-rid="' + esc(g.id) + '">' +
+          '<div class="card-top"><span class="card-title">' +
+            '<span class="dot" style="background:' + esc(g.color) + '"></span>' +
+            '<span class="card-name">' + (g.icon ? '<span class="card-icon">' + esc(g.icon) + '</span>' : '') + esc(g.name) + '</span></span>' +
+          '<span class="card-payout">' + esc(memberLabel(s.months)) + '</span>' +
+        '</div>' +
+        '<div class="card-meta">' + esc(fmt(g.amount)) + ' في الشهر × ' + s.months + ' شهر · الجمعية ' + esc(fmt(s.total)) + '</div>' +
+        '<div class="bar"><i style="width:' + Math.round(s.pct) + '%"></i></div>' +
+        '<div class="card-row"><span>المحصل <b>' + esc(fmt(s.collected)) + '</b> من <b>' + esc(fmt(s.total)) + '</b></span></div>' +
+        '<div class="card-next">' + esc(nextLine) + '</div>' +
+      '</button>';
+    }).join('');
+    Array.prototype.forEach.call(list.querySelectorAll('[data-rid]'), function (b) {
+      b.addEventListener('click', function () { location.hash = '#/m/' + b.getAttribute('data-rid'); });
+    });
+  }
+
+  function showMgrHome() {
+    currentId = null;
+    $('#viewHome').hidden = true;
+    $('#viewDetail').hidden = true;
+    $('#viewCal').hidden = true;
+    $('#viewMgr').hidden = true;
+    $('#viewRole').hidden = true;
+    $('#viewMgrHome').hidden = false;
+    applyTheme(null);
+    document.title = 'جمعية خير';
+    renderMgrHome();
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------- manager detail ---------- */
+
+  function showMgrDetail(g) {
+    currentId = g.id;
+    $('#viewHome').hidden = true;
+    $('#viewDetail').hidden = true;
+    $('#viewCal').hidden = true;
+    $('#viewMgrHome').hidden = true;
+    $('#viewRole').hidden = true;
+    $('#viewMgr').hidden = false;
+    applyTheme(g.color);
+    document.title = g.name + ' — جمعية خير';
+    if (mgrMonthFor !== g.id || mgrMonth < 1 || mgrMonth > rosterMonths(g)) {
+      mgrMonth = Math.max(1, currentTurnIndex(g) || 1);
+      mgrMonthFor = g.id;
+    }
+    renderMgrDetail(g);
+    window.scrollTo(0, 0);
+  }
+
+  function renderMgrDetail(g) {
+    const s = rosterStats(g);
+    const n = s.months;
+    $('#mgrTitle').textContent = (g.icon ? g.icon + ' ' : '') + g.name;
+
+    let html = '<section class="summary">' +
+      '<div class="sum-item"><span class="sum-label">عدد المشتركين</span><span class="sum-value" data-msum="members">' + n + '</span></div>' +
+      '<div class="sum-item"><span class="sum-label">القسط الشهري</span><span class="sum-value" data-msum="amount">' + esc(fmt(g.amount)) + '</span></div>' +
+      '<div class="sum-item"><span class="sum-label">المحصل</span><span class="sum-value accent" data-msum="collected">' + esc(fmt(s.collected)) + '</span></div>' +
+      '<div class="sum-item"><span class="sum-label">المتبقي</span><span class="sum-value" data-msum="remaining">' + esc(fmt(s.remaining)) + '</span></div>' +
+      '<div class="sum-item"><span class="sum-label">إجمالي الجمعية</span><span class="sum-value" data-msum="total">' + esc(fmt(s.total)) + '</span></div>' +
+      '<div class="sum-item"><span class="sum-label">قبض كل مشترك</span><span class="sum-value" data-msum="pot">' + esc(fmt(rosterPot(g))) + '</span></div>' +
+      '</section>';
+
+    if (!n) {
+      html += '<div class="note">لسه مفيش مشتركين. اضغط تعديل وضيف المشتركين بترتيب القبض.</div>';
+      $('#mgrBody').innerHTML = html;
+      return;
+    }
+
+    html += '<div class="seg mgr-tabs" id="mgrTabs" role="tablist" aria-label="أقسام الجمعية">' +
+        '<button type="button" data-mtab="turn" role="tab" class="' + (mgrTab === 'turn' ? 'on' : '') + '" aria-selected="' + (mgrTab === 'turn') + '">الدور</button>' +
+        '<button type="button" data-mtab="months" role="tab" class="' + (mgrTab === 'months' ? 'on' : '') + '" aria-selected="' + (mgrTab === 'months') + '">الشهور</button>' +
+        '<button type="button" data-mtab="members" role="tab" class="' + (mgrTab === 'members' ? 'on' : '') + '" aria-selected="' + (mgrTab === 'members') + '">المشتركين</button>' +
+      '</div>';
+
+    if (mgrTab === 'turn') html += mgrTurnHTML(g);
+    else if (mgrTab === 'months') html += mgrMonthsHTML(g);
+    else html += mgrMembersHTML(g);
+
+    if (g.note) html += '<div class="note">' + esc(g.note) + '</div>';
+
+    html += '<div class="tools-row" style="margin-top:18px">' +
+        '<button type="button" class="btn soft" id="mgrEditFromBody">تعديل الجمعية والمشتركين</button>' +
+        '<button type="button" class="btn soft" id="mgrCsvOne">تصدير CSV</button>' +
+      '</div>';
+
+    $('#mgrBody').innerHTML = html;
+  }
+
+  function mgrTurnHTML(g) {
+    const n = rosterMonths(g);
+    const cur = currentTurnIndex(g);
+    const pot = rosterPot(g);
+    let html = '';
+
+    if (!cur) {
+      html += '<div class="mgr-turn now"><span class="mgr-turn-k">الجمعية لسه ما بدأتش</span>' +
+        '<b class="mgr-turn-name">أول شهر: ' + esc(fmtFullDate(rosterDate(g, 1))) + '</b>' +
+        '<span class="mgr-turn-sub">أول واحد بيقبض: ' + esc(g.members[0].name) + '</span></div>';
+    } else {
+      const m = g.members[cur - 1];
+      html += '<div class="mgr-turn now">' +
+        '<span class="mgr-turn-k">الدور دلوقتي — الشهر ' + cur + ' من ' + n + '</span>' +
+        '<b class="mgr-turn-name">' + esc(m.name) + '</b>' +
+        '<span class="mgr-turn-sub">' + esc(fmtFullDate(rosterDate(g, cur))) + ' · بيقبض ' + esc(fmt(pot)) + '</span>' +
+        phoneActionsHTML(m) +
+        '</div>';
+      if (cur < n) {
+        const nx = g.members[cur];
+        html += '<div class="mgr-turn next">' +
+          '<span class="mgr-turn-k">اللي بعده — الشهر ' + (cur + 1) + '</span>' +
+          '<b class="mgr-turn-name">' + esc(nx.name) + '</b>' +
+          '<span class="mgr-turn-sub">' + esc(fmtFullDate(rosterDate(g, cur + 1))) + '</span>' +
+          '</div>';
+      } else {
+        html += '<div class="mgr-turn next"><span class="mgr-turn-k">ده آخر دور في الجمعية</span><b class="mgr-turn-name">الجمعية بتخلص الشهر ده</b></div>';
+      }
+    }
+
+    html += '<div class="list-head"><h2>ترتيب القبض</h2></div><div class="order-list">';
+    g.members.forEach(function (m, idx) {
+      const i = idx + 1;
+      const isNow = cur === i;
+      html += '<div class="order-row' + (isNow ? ' now' : '') + '">' +
+          '<span class="order-no">' + i + '</span>' +
+          '<span class="order-main"><b>' + esc(m.name) + '</b>' +
+            '<span class="order-sub">' + esc(fmtMonthYear(rosterDate(g, i))) + ' · ' + esc(fmt(pot)) + '</span>' +
+          '</span>' +
+          (isNow ? '<span class="chip paid">دور دلوقتي</span>' : '') +
+        '</div>';
+    });
+    html += '</div>';
+    return html;
+  }
+
+  function mgrMonthsHTML(g) {
+    const n = rosterMonths(g);
+    const i = Math.max(1, Math.min(n, mgrMonth));
+    const exp = r2(g.amount * n);
+    const col = monthCollected(g, i);
+    const cnt = monthPaidCount(g, i);
+    const pot = rosterPot(g);
+    const collector = g.members[i - 1];
+
+    let html = '<div class="mgr-month-nav">' +
+        '<button type="button" class="icon-btn" id="mgrPrev" aria-label="الشهر اللي فات"' + (i <= 1 ? ' disabled' : '') + '>' +
+          '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>' +
+        '<span class="mgr-month-title">الشهر ' + i + ' من ' + n + ' · ' + esc(fmtMonthYear(rosterDate(g, i))) + '</span>' +
+        '<button type="button" class="icon-btn" id="mgrNext" aria-label="الشهر الجاي"' + (i >= n ? ' disabled' : '') + '>' +
+          '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>' +
+      '</div>';
+
+    html += '<div class="mgr-month-sum">' +
+        '<div class="mgr-month-cell"><span>المتوقع</span><b>' + esc(fmt(exp)) + '</b></div>' +
+        '<div class="mgr-month-cell"><span>المحصل</span><b class="accent">' + esc(fmt(col)) + '</b></div>' +
+        '<div class="mgr-month-cell"><span>المتبقي</span><b>' + esc(fmt(Math.max(0, r2(exp - col)))) + '</b></div>' +
+      '</div>' +
+      '<div class="bar"><i style="width:' + (exp > 0 ? Math.round((col / exp) * 100) : 0) + '%"></i></div>' +
+      '<p class="mgr-month-note">' + cnt + ' من ' + n + ' دفعوا · اللي بيقبض الشهر ده: <b>' + esc(collector ? collector.name : '') + '</b> (' + esc(fmt(pot)) + ')</p>';
+
+    if (cnt < n) {
+      html += '<button type="button" class="btn soft wide" id="mgrAllPaid">علّم الكل مدفوع</button>';
+    }
+
+    html += '<div class="mgr-rows">';
+    g.members.forEach(function (m) {
+      const cell = cellOf(g, i, m.id);
+      const paid = !!cell;
+      html += '<div class="mgr-row' + (paid ? ' paid' : '') + '" data-row="' + esc(m.id) + '">' +
+          '<div class="mgr-row-top">' +
+            '<button type="button" class="tick' + (paid ? ' on' : '') + '" data-tick="' + esc(m.id) + '" role="checkbox" aria-checked="' + paid + '" aria-label="' + (paid ? 'إلغاء دفع ' : 'تسجيل دفع ') + esc(m.name) + '">' +
+              '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>' +
+            '</button>' +
+            '<span class="mgr-row-name">' + esc(m.name) + '</span>' +
+            '<span class="mgr-row-amt">' + esc(fmt(g.amount)) + '</span>' +
+          '</div>' +
+          phoneActionsHTML(m) +
+          (paid ?
+            '<div class="mgr-row-method">' +
+              '<select data-method-for="' + esc(m.id) + '" aria-label="طريقة دفع ' + esc(m.name) + '">' +
+                METHODS.map(function (x) { return '<option value="' + x.key + '"' + (cell.method === x.key ? ' selected' : '') + '>' + x.label + '</option>'; }).join('') +
+              '</select>' +
+              '<input type="text" class="mgr-row-note" data-note-for="' + esc(m.id) + '" maxlength="120" placeholder="ملاحظة (اختياري)" value="' + esc(cell.note || '') + '">' +
+            '</div>'
+            : '') +
+        '</div>';
+    });
+    html += '</div>';
+    return html;
+  }
+
+  function mgrMembersHTML(g) {
+    let html = '<div class="list-head"><h2>المشتركين</h2><span class="sum-label">' + rosterMonths(g) + ' مشترك</span></div><div class="mgr-rows">';
+    g.members.forEach(function (m, idx) {
+      const ms = memberStats(g, idx);
+      const chip = ms.missed > 0
+        ? '<span class="chip partial">متأخر ' + ms.missed + ' شهر</span>'
+        : '<span class="chip paid">منتظم</span>';
+      html += '<div class="mgr-row">' +
+          '<div class="mgr-row-top">' +
+            '<span class="order-no">' + ms.order + '</span>' +
+            '<span class="mgr-row-name">' + esc(m.name) + '</span>' +
+            chip +
+          '</div>' +
+          '<div class="mgr-row-line"><span>دفع <b>' + esc(fmt(ms.paidTotal)) + '</b> من ' + esc(fmt(ms.expected)) + ' (' + ms.paidMonths + ' من ' + rosterMonths(g) + ' شهر)</span></div>' +
+          '<div class="mgr-row-line"><span>بيقبض: ' + esc(fmtMonthYear(ms.turnDate)) + '</span></div>' +
+          phoneActionsHTML(m) +
+        '</div>';
+    });
+    html += '</div>';
+    return html;
+  }
+
+  function phoneActionsHTML(m) {
+    if (!m.phone) return '<div class="mgr-phone"><span class="mgr-phone-none">مفيش رقم</span></div>';
+    const tel = telHref(m.phone);
+    return '<div class="mgr-phone">' +
+        '<span class="mgr-phone-num" dir="ltr">' + esc(m.phone) + '</span>' +
+        (tel ? '<a class="phone-btn" href="' + esc(tel) + '">اتصال</a>' : '') +
+        '<button type="button" class="phone-btn copy" data-copy="' + esc(m.phone) + '">نسخ</button>' +
+      '</div>';
+  }
+
+  function copyText(text) {
+    const done = function () { toast('اتنسخ الرقم'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(function () { fallbackCopy(text, done); });
+    } else {
+      fallbackCopy(text, done);
+    }
+  }
+
+  function fallbackCopy(text, done) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { alert('الرقم: ' + text); }
+    document.body.removeChild(ta);
+  }
+
+  /* ---------- the manager sheet ---------- */
+
+  function openMgrSheet(id) {
+    const g = id ? getRoster(id) : null;
+    draftMgr = {
+      id: g ? g.id : '',
+      name: g ? g.name : '',
+      amount: g ? g.amount : '',
+      start: g ? g.start : todayISO(),
+      color: g ? g.color : PALETTE[state.roster.length % PALETTE.length],
+      note: g ? g.note : '',
+      members: g ? g.members.map(function (m) { return { id: m.id, name: m.name, phone: m.phone }; })
+                 : [{ id: uid(), name: '', phone: '' }, { id: uid(), name: '', phone: '' }]
+    };
+    $('#mgrSheetTitle').textContent = g ? 'تعديل الجمعية' : 'جمعية جديدة (مدير)';
+    $('#mName').value = draftMgr.name;
+    $('#mAmount').value = draftMgr.amount === 0 ? '' : (draftMgr.amount || '');
+    $('#mStart').value = draftMgr.start;
+    $('#mNote').value = draftMgr.note;
+    $('#mDeleteBtn').hidden = !g;
+    $('#mgrError').hidden = true;
+    buildMgrColors();
+    renderMgrMembersEditor();
+    $('#mgrSheetBackdrop').hidden = false;
+    $('#mgrSheet').hidden = false;
+    requestAnimationFrame(function () {
+      $('#mgrSheetBackdrop').classList.add('show');
+      $('#mgrSheet').classList.add('show');
+      $('#mgrSheet').scrollTop = 0;
+    });
+  }
+
+  function closeMgrSheet() {
+    $('#mgrSheet').classList.remove('show');
+    $('#mgrSheetBackdrop').classList.remove('show');
+    setTimeout(function () {
+      $('#mgrSheet').hidden = true;
+      $('#mgrSheetBackdrop').hidden = true;
+    }, 220);
+    draftMgr = null;
+  }
+
+  function buildMgrColors() {
+    const box = $('#mColors');
+    box.innerHTML = '';
+    PALETTE.forEach(function (c) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'swatch' + (draftMgr && draftMgr.color === c ? ' on' : '');
+      b.style.background = c;
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', draftMgr && draftMgr.color === c ? 'true' : 'false');
+      b.setAttribute('aria-label', 'لون ' + c);
+      b.addEventListener('click', function () {
+        if (draftMgr) draftMgr.color = c;
+        buildMgrColors();
+      });
+      box.appendChild(b);
+    });
+  }
+
+  function captureMgrMembers() {
+    if (!draftMgr) return;
+    const rows = $('#mMembers').querySelectorAll('.mm-row');
+    const out = [];
+    Array.prototype.forEach.call(rows, function (r) {
+      out.push({
+        id: r.getAttribute('data-mid'),
+        name: $('.mm-name', r).value,
+        phone: $('.mm-phone', r).value
+      });
+    });
+    draftMgr.members = out;
+  }
+
+  function renderMgrMembersEditor() {
+    const box = $('#mMembers');
+    const list = draftMgr ? draftMgr.members : [];
+    box.innerHTML = list.map(function (m, idx) {
+      return '<div class="mm-row" data-mid="' + esc(m.id) + '">' +
+          '<span class="mm-no">' + (idx + 1) + '</span>' +
+          '<div class="mm-fields">' +
+            '<input class="mm-name" type="text" maxlength="40" placeholder="اسم المشترك" value="' + esc(m.name) + '" aria-label="اسم المشترك ' + (idx + 1) + '">' +
+            '<input class="mm-phone" type="tel" inputmode="tel" maxlength="25" placeholder="رقم الموبايل" value="' + esc(m.phone) + '" aria-label="رقم المشترك ' + (idx + 1) + '">' +
+          '</div>' +
+          '<div class="mm-tools">' +
+            '<button type="button" class="mm-btn" data-mup="' + idx + '" aria-label="فوق"' + (idx === 0 ? ' disabled' : '') + '>▲</button>' +
+            '<button type="button" class="mm-btn" data-mdown="' + idx + '" aria-label="تحت"' + (idx === list.length - 1 ? ' disabled' : '') + '>▼</button>' +
+            '<button type="button" class="mm-btn del" data-mdel="' + idx + '" aria-label="مسح">✕</button>' +
+          '</div>' +
+        '</div>';
+    }).join('');
+    $('#mCount2').textContent = list.length + ' مشترك · ' + list.length + ' شهر';
+  }
+
+  function mgrMemberMove(from, to) {
+    captureMgrMembers();
+    const list = draftMgr.members;
+    if (to < 0 || to >= list.length) return;
+    const item = list.splice(from, 1)[0];
+    list.splice(to, 0, item);
+    renderMgrMembersEditor();
+  }
+
+  function submitMgrForm() {
+    captureMgrMembers();
+    const name = $('#mName').value.trim();
+    const amount = Number($('#mAmount').value);
+    const start = $('#mStart').value;
+    const members = draftMgr.members
+      .map(function (m) { return { id: m.id, name: String(m.name || '').trim(), phone: String(m.phone || '').trim() }; })
+      .filter(function (m) { return !!m.name; });
+    const err = function (msg) {
+      const el = $('#mgrError');
+      el.textContent = msg;
+      el.hidden = false;
+      $('#mgrSheet').scrollTop = $('#mgrSheet').scrollHeight;
+    };
+    if (!name) return err('اكتب اسم الجمعية.');
+    if (!(amount > 0)) return err('اكتب القسط الشهري لكل مشترك.');
+    if (!isISO(start)) return err('اختار تاريخ أول شهر.');
+    if (members.length < 2) return err('لازم مشتركين على الأقل اتنين، وكل واحد له اسم.');
+
+    const payload = normalizeRoster({
+      id: draftMgr.id || undefined,
+      name: name,
+      amount: amount,
+      start: start,
+      color: draftMgr.color,
+      note: $('#mNote').value,
+      members: members,
+      paid: draftMgr.id ? (getRoster(draftMgr.id) || {}).paid : {},
+      createdAt: draftMgr.id ? (getRoster(draftMgr.id) || {}).createdAt : Date.now()
+    });
+
+    const idx = draftMgr.id ? state.roster.findIndex(function (x) { return x.id === draftMgr.id; }) : -1;
+    if (idx >= 0) state.roster[idx] = payload;
+    else state.roster.push(payload);
+    saveNow();
+    const id = payload.id;
+    closeMgrSheet();
+    mgrTab = 'turn';
+    mgrMonth = Math.max(1, currentTurnIndex(payload) || 1);
+    if (location.hash === '#/m/' + id) render();
+    else location.hash = '#/m/' + id;
+    toast(idx >= 0 ? 'اتحفظت التعديلات' : 'اتعملت الجمعية');
+  }
+
+  function deleteMgr() {
+    if (!draftMgr || !draftMgr.id) return;
+    const g = getRoster(draftMgr.id);
+    if (!g) return;
+    if (!confirm('هتتشال جمعية "' + g.name + '" وكل بيانات دفعها. نكمل؟')) return;
+    state.roster = state.roster.filter(function (x) { return x.id !== g.id; });
+    saveNow();
+    closeMgrSheet();
+    location.hash = '#/';
+    render();
+    toast('اتشالت الجمعية');
+  }
+
+  /* ---------- manager CSV ---------- */
+
+  function rosterCSVRows(g) {
+    const rows = [['الشهر', 'التاريخ', 'المشترك', 'الموبايل', 'الحالة', 'طريقة الدفع', 'ملاحظة']];
+    const n = rosterMonths(g);
+    for (let i = 1; i <= n; i++) {
+      const date = rosterDate(g, i);
+      g.members.forEach(function (m) {
+        const cell = cellOf(g, i, m.id);
+        rows.push([
+          i,
+          date,
+          m.name,
+          m.phone || '',
+          cell ? 'مدفوع' : (datePassed(date) ? 'متأخر' : 'لسه'),
+          cell ? methodLabel(cell.method) : '',
+          cell ? (cell.note || '') : ''
+        ]);
+      });
+    }
+    return rows;
+  }
+
+  function exportRosterCSV(g, prefix) {
+    const rows = rosterCSVRows(g);
+    const csv = '\ufeff' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
+    download((prefix || 'jam3iya') + '-' + todayISO() + '.csv', csv, 'text/csv');
+  }
+
+  function exportRosterCSVAll() {
+    if (!state.roster.length) { alert('مفيش جمعيات تتصدّر.'); return; }
+    const rows = [['الجمعية', 'الشهر', 'التاريخ', 'المشترك', 'الموبايل', 'الحالة', 'طريقة الدفع', 'ملاحظة']];
+    state.roster.forEach(function (g) {
+      rosterCSVRows(g).slice(1).forEach(function (r) { rows.push([g.name].concat(r)); });
+    });
+    const csv = '\ufeff' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
+    download('jam3iya-manager-' + todayISO() + '.csv', csv, 'text/csv');
+  }
+
+
+  /* ---------- role UI in settings ---------- */
+
+  function refreshRoleUI() {
+    const r = roleNow();
+    const el = $('#roleState');
+    if (el) el.textContent = r === 'manager' ? 'مدير الجمعية' : 'مشترك';
+    Array.prototype.forEach.call(document.querySelectorAll('#roleSeg button'), function (b) {
+      const on = b.getAttribute('data-role') === (r || 'member');
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+  }
+
+  /* ---------- manager detail events ---------- */
+
+  function onMgrBodyClick(e) {
+    const g = getRoster(currentId);
+    if (!g) return;
+    const tab = e.target.closest('[data-mtab]');
+    if (tab) { mgrTab = tab.getAttribute('data-mtab'); renderMgrDetail(g); return; }
+    const tick = e.target.closest('[data-tick]');
+    if (tick) {
+      const mid = tick.getAttribute('data-tick');
+      const on = !cellOf(g, mgrMonth, mid);
+      setCell(g, mgrMonth, mid, on);
+      saveNow();
+      const m = g.members.filter(function (x) { return x.id === mid; })[0];
+      renderMgrDetail(g);
+      if (on && m) toast('اتسجل دفع ' + m.name);
+      return;
+    }
+    const cp = e.target.closest('[data-copy]');
+    if (cp) { copyText(cp.getAttribute('data-copy')); return; }
+    if (e.target.closest('#mgrPrev')) {
+      if (mgrMonth > 1) { mgrMonth--; renderMgrDetail(g); }
+      return;
+    }
+    if (e.target.closest('#mgrNext')) {
+      if (mgrMonth < rosterMonths(g)) { mgrMonth++; renderMgrDetail(g); }
+      return;
+    }
+    if (e.target.closest('#mgrAllPaid')) {
+      g.members.forEach(function (m) { setCell(g, mgrMonth, m.id, true); });
+      saveNow();
+      renderMgrDetail(g);
+      toast('اتعلم الكل مدفوع');
+      return;
+    }
+    if (e.target.closest('#mgrEditFromBody')) { openMgrSheet(g.id); return; }
+    if (e.target.closest('#mgrCsvOne')) { exportRosterCSV(g, 'jam3iya-manager'); return; }
+  }
+
+  function onMgrBodyChange(e) {
+    const sel = e.target;
+    if (!sel || sel.tagName !== 'SELECT' || !sel.hasAttribute('data-method-for')) return;
+    const g = getRoster(currentId);
+    if (!g) return;
+    const cell = cellOf(g, mgrMonth, sel.getAttribute('data-method-for'));
+    if (!cell) return;
+    cell.method = METHOD_LABEL[sel.value] ? sel.value : 'cash';
+    saveNow();
+  }
+
+  function onMgrBodyInput(e) {
+    const el = e.target;
+    if (!el || typeof el.hasAttribute !== 'function' || !el.hasAttribute('data-note-for')) return;
+    const g = getRoster(currentId);
+    if (!g) return;
+    const cell = cellOf(g, mgrMonth, el.getAttribute('data-note-for'));
+    if (!cell) return;
+    cell.note = String(el.value || '').slice(0, 120);
+    saveSoon();
+  }
+
+  /* ---------- manager wiring ---------- */
+
+  function wireManager() {
+    Array.prototype.forEach.call(document.querySelectorAll('#viewRole [data-role]'), function (b) {
+      b.addEventListener('click', function () { setRole(b.getAttribute('data-role')); });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('#roleSeg button'), function (b) {
+      b.addEventListener('click', function () {
+        const r = b.getAttribute('data-role');
+        if (r === roleNow()) return;
+        setRole(r);
+        closeSettings();
+      });
+    });
+
+    $('#mgrAddBtn').addEventListener('click', function () { openMgrSheet(null); });
+    $('#mgrSettingsBtn').addEventListener('click', openSettings);
+    $('#mgrBack').addEventListener('click', function () {
+      if (history.length > 1) history.back();
+      else location.hash = '#/';
+    });
+    $('#mgrEdit').addEventListener('click', function () { openMgrSheet(currentId); });
+
+    $('#mgrCancelBtn').addEventListener('click', closeMgrSheet);
+    $('#mgrSheetBackdrop').addEventListener('click', closeMgrSheet);
+    $('#mgrForm').addEventListener('submit', function (e) { e.preventDefault(); submitMgrForm(); });
+    $('#mDeleteBtn').addEventListener('click', deleteMgr);
+    $('#mAddMember').addEventListener('click', function () {
+      captureMgrMembers();
+      draftMgr.members.push({ id: uid(), name: '', phone: '' });
+      renderMgrMembersEditor();
+      const names = $('#mMembers').querySelectorAll('.mm-name');
+      if (names.length) names[names.length - 1].focus();
+    });
+    $('#mMembers').addEventListener('click', function (e) {
+      const up = e.target.closest('[data-mup]');
+      const down = e.target.closest('[data-mdown]');
+      const del = e.target.closest('[data-mdel]');
+      if (up) { mgrMemberMove(Number(up.getAttribute('data-mup')), Number(up.getAttribute('data-mup')) - 1); return; }
+      if (down) { mgrMemberMove(Number(down.getAttribute('data-mdown')), Number(down.getAttribute('data-mdown')) + 1); return; }
+      if (del) {
+        captureMgrMembers();
+        draftMgr.members.splice(Number(del.getAttribute('data-mdel')), 1);
+        if (!draftMgr.members.length) draftMgr.members.push({ id: uid(), name: '', phone: '' });
+        renderMgrMembersEditor();
+      }
+    });
+
+    $('#mgrBody').addEventListener('click', onMgrBodyClick);
+    $('#mgrBody').addEventListener('change', onMgrBodyChange);
+    $('#mgrBody').addEventListener('input', onMgrBodyInput);
+
+    $('#mgrExportJson').addEventListener('click', exportJSON);
+    $('#mgrExportCsv').addEventListener('click', exportRosterCSVAll);
+    $('#mgrImportBtn').addEventListener('click', function () { $('#mgrImportFile').click(); });
+    $('#mgrImportFile').addEventListener('change', function (e) {
+      const f = e.target.files && e.target.files[0];
+      if (f) importJSON(f);
+      e.target.value = '';
+    });
+  }
+
   /* ================= wiring ================= */
 
   function init() {
     load();
+    wireManager();
 
     $('#addBtn').addEventListener('click', function () { openSheet(null); });
     $('#detailBack').addEventListener('click', function () {
