@@ -884,3 +884,21 @@ html.dark .jar-gloss{stroke-opacity:.72}
 .mm-btn:disabled{opacity:.35}
 .mm-btn.del{color:var(--danger);font-size:12px}
 .icon-btn:disabled{opacity:.35}
+
+/* ---------- creator credit ---------- */
+a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;color:var(--text)}
+a.btn.wide{display:flex}
+.creator-mail{
+  direction:ltr;unicode-bidi:embed;font-weight:600;letter-spacing:.2px;
+  color:var(--accent);border-color:var(--accent-soft);background:var(--accent-soft);
+}
+.creator-mail svg{flex:0 0 auto}
+.app-credit{
+  margin:2px 0 6px;display:flex;flex-direction:column;align-items:center;gap:2px;
+  font-size:12.5px;color:var(--muted);line-height:1.7;text-align:center;
+}
+.app-credit a{
+  color:var(--accent);font-weight:600;text-decoration:none;
+  direction:ltr;unicode-bidi:embed;padding:2px 4px;border-radius:8px;
+}
+.app-credit a:active{background:var(--accent-soft)}
