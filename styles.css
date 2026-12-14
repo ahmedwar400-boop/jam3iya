@@ -738,6 +738,26 @@ html.dark .jar-gloss{stroke-opacity:.72}
 .mrow.paid.is-payout{background:var(--row-paid-bg);border-color:var(--row-paid-line);border-inline-start-color:var(--row-payout-ink)}
 .mrow.is-payout .chip.payout{background:var(--row-payout-ink);color:#fff}
 .mrow.paid .chip.paid{background:var(--row-paid-ink);color:#fff}
+/* a row that gets a light fill keeps the light palette, so its text stays readable
+   on a dark جمعية background as well as on a light one */
+.mrow.paid,.mrow.partial,.mrow.is-payout,.mgr-row.paid{
+  color:#12211d;
+  --text:#12211d;
+  --muted:#57655f;
+  --accent:#0e7c66;
+  --accent-dark:#0a5f4f;
+  --accent-soft:#e6f2ef;
+  --on-accent:#ffffff;
+  --warn:#8a5a0e;
+  --warn-soft:#fbf0dd;
+  --card:#ffffff;
+  --card-2:#ffffff;
+  --chip-bg:#eef2f1;
+  --line:#dde6e2;
+}
+.mrow.paid .paid-box,.mrow.partial .paid-box,.mrow.is-payout .paid-box,
+.mrow.paid .mrow-method select,.mrow.partial .mrow-method select,.mrow.is-payout .mrow-method select,
+.mrow.paid .mrow-note,.mrow.partial .mrow-note,.mrow.is-payout .mrow-note{color:#12211d}
 .set-sep{height:1px;background:var(--line);margin:4px 0 16px}
 .row-picks{display:flex;flex-wrap:wrap;gap:8px}
 .row-pick{
