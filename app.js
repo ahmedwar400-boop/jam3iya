@@ -2454,6 +2454,46 @@
     else chooseType().then(function (type) { if (type) setLockFlow(type); });
   }
 
+  /* ---------- share the app without any data ---------- */
+
+  // the app keeps everything in this device's storage, so the link alone carries nothing
+  function appLink() {
+    try {
+      const u = new URL(location.href);
+      u.search = '';
+      u.hash = '';
+      return u.href;
+    } catch (e) {
+      return 'https://ahmedwar400-boop.github.io/jam3iya/';
+    }
+  }
+
+  function copyAppLink() {
+    const link = appLink();
+    const done = function () { toast('اتنسخ اللينك — ابعته لأي حد'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(link).then(done).catch(function () { fallbackCopy(link, done, 'اللينك'); });
+    } else {
+      fallbackCopy(link, done, 'اللينك');
+    }
+  }
+
+  function shareApp() {
+    const link = appLink();
+    if (navigator.share) {
+      navigator.share({
+        title: 'برنامج الجمعية',
+        text: 'برنامج الجمعية — اللينك لوحده، من غير أي بيانات',
+        url: link
+      }).catch(function (err) {
+        if (err && err.name === 'AbortError') return;
+        copyAppLink();
+      });
+    } else {
+      copyAppLink();
+    }
+  }
+
   /* ---------- settings sheet ---------- */
 
   function openSettings() {
@@ -2993,7 +3033,7 @@
     }
   }
 
-  function fallbackCopy(text, done) {
+  function fallbackCopy(text, done, label) {
     const ta = document.createElement('textarea');
     ta.value = text;
     ta.setAttribute('readonly', '');
@@ -3001,7 +3041,7 @@
     ta.style.opacity = '0';
     document.body.appendChild(ta);
     ta.select();
-    try { document.execCommand('copy'); done(); } catch (e) { alert('الرقم: ' + text); }
+    try { document.execCommand('copy'); done(); } catch (e) { alert((label || 'الرقم') + ': ' + text); }
     document.body.removeChild(ta);
   }
 
@@ -3697,6 +3737,8 @@
     });
     $('#resetLock').addEventListener('click', resetLockFromForgot);
     $('#wipeAll').addEventListener('click', wipeAllData);
+    $('#shareApp').addEventListener('click', shareApp);
+    $('#copyAppLink').addEventListener('click', copyAppLink);
     $('#lockCancel').addEventListener('click', function () {
       if (lockState.onCancel) {
         const cb = lockState.onCancel;
