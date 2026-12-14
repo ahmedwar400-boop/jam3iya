@@ -3048,6 +3048,7 @@
     $('#mgrError').hidden = true;
     buildMgrColors();
     renderMgrMembersEditor();
+    mgrCalcDerive();
     $('#mgrSheetBackdrop').hidden = false;
     $('#mgrSheet').hidden = false;
     requestAnimationFrame(function () {
