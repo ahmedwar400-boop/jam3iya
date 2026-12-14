@@ -912,3 +912,12 @@ a.btn.wide{display:flex}
 .creator-dua .dua-ask{margin-top:4px;font-size:13px;font-weight:700;color:var(--accent-dark)}
 .credit-dua{margin-top:8px;line-height:1.95}
 .credit-ask{font-weight:700;color:var(--accent-dark)}
+
+/* ---------- blessing card on the payout turn ---------- */
+.dua-card{
+  margin-top:10px;padding:13px 14px;border-radius:var(--radius);
+  background:var(--accent-soft);border:1px solid var(--line);
+  display:flex;flex-direction:column;gap:5px;text-align:center;
+}
+.dua-card-k{font-size:12px;font-weight:700;color:var(--accent-dark)}
+.dua-card-text{margin:0;font-size:13.5px;line-height:1.95;color:var(--text)}

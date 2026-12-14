@@ -2890,6 +2890,13 @@
     $('#mgrBody').innerHTML = html;
   }
 
+  function blessingCardHTML() {
+    return '<div class="dua-card">' +
+      '<span class="dua-card-k">فضل من الله</span>' +
+      '<p class="dua-card-text">الحمد لله الذي وفّقك لهذه الجمعية، والفضل كله من الله وحده، مش شطارة منك. فاشكر الله على نعمته، واصرف المال في شيء نافع لك ولأهلك.</p>' +
+      '</div>';
+  }
+
   function mgrTurnHTML(g) {
     const n = rosterMonths(g);
     const cur = currentTurnIndex(g);
@@ -2907,7 +2914,8 @@
         '<b class="mgr-turn-name">' + esc(m.name) + '</b>' +
         '<span class="mgr-turn-sub">' + esc(fmtWeekdayDate(rosterDate(g, cur))) + ' · بيقبض ' + esc(fmt(pot)) + '</span>' +
         phoneActionsHTML(m) +
-        '</div>';
+        '</div>' +
+        blessingCardHTML();
       if (cur < n) {
         const nx = g.members[cur];
         html += '<div class="mgr-turn next">' +
