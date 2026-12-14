@@ -38,6 +38,7 @@
   const numberFmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
   const monthFmt = new Intl.DateTimeFormat('ar-EG', { month: 'long', year: 'numeric', timeZone: 'UTC', numberingSystem: 'latn' });
   const dayFmt = new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC', numberingSystem: 'latn' });
+  const weekFmt = new Intl.DateTimeFormat('ar-EG', { weekday: 'long', timeZone: 'UTC' });
 
   /* ================= small helpers ================= */
 
@@ -86,6 +87,13 @@
   }
   function fmtMonthYear(iso) { const d = toDate(iso); return d ? monthFmt.format(d) : '—'; }
   function fmtFullDate(iso) { const d = toDate(iso); return d ? dayFmt.format(d) : '—'; }
+  // a payment date always carries its weekday: "الاثنين 14 ديسمبر 2026"
+  function fmtWeekday(iso) { const d = toDate(iso); return d ? weekFmt.format(d) : ''; }
+  function fmtWeekdayDate(iso) { const d = toDate(iso); return d ? weekFmt.format(d) + ' ' + dayFmt.format(d) : '—'; }
+  function fmtWeekdayShort(iso) {
+    const p = parseISO(iso), d = toDate(iso);
+    return (p && d) ? weekFmt.format(d) + ' ' + p.d + '/' + p.m + '/' + p.y : '—';
+  }
   function todayISO() {
     const now = new Date();
     return isoDate(now.getFullYear(), now.getMonth() + 1, now.getDate());
@@ -2546,9 +2554,9 @@
 
   // how often an installment comes round: monthly (default), weekly or daily
   const FREQ = {
-    month: { btn: 'شهري', adj: 'الشهري', one: 'شهر', many: 'شهور', def: 'الشهر', every: 'كل شهر' },
-    week: { btn: 'أسبوعي', adj: 'الأسبوعي', one: 'أسبوع', many: 'أسابيع', def: 'الأسبوع', every: 'كل أسبوع' },
-    day: { btn: 'يومي', adj: 'اليومي', one: 'يوم', many: 'أيام', def: 'اليوم', every: 'كل يوم' }
+    month: { btn: 'شهري', adj: 'الشهري', one: 'شهر', dual: 'شهرين', many: 'شهور', def: 'الشهر', every: 'كل شهر' },
+    week: { btn: 'أسبوعي', adj: 'الأسبوعي', one: 'أسبوع', dual: 'أسبوعين', many: 'أسابيع', def: 'الأسبوع', every: 'كل أسبوع' },
+    day: { btn: 'يومي', adj: 'اليومي', one: 'يوم', dual: 'يومين', many: 'أيام', def: 'اليوم', every: 'كل يوم' }
   };
 
   function rosterFreq(g) { return (g && FREQ[g.freq]) ? g.freq : 'month'; }
@@ -2558,8 +2566,12 @@
   function rosterPeriod(g, i) { return freqWord(g, 'def') + ' ' + i; }
   function rosterPeriodsLabel(g) { return 'ال' + freqWord(g, 'many'); }
   function rosterInstallmentLabel(g) { return 'القسط ' + freqWord(g, 'adj'); }
-  function rosterDateLabel(g, iso) {
-    return rosterFreq(g) === 'month' ? fmtMonthYear(iso) : fmtFullDate(iso);
+  function rosterDateLabel(g, iso) { return fmtWeekdayDate(iso); }
+  function rosterCountWord(g, n) {
+    const f = FREQ[rosterFreq(g)];
+    if (n === 1) return f.one;
+    if (n === 2) return f.dual;
+    return n + ' ' + f.many;
   }
 
   function rosterMonths(g) { return g.members.length; }
@@ -2711,7 +2723,7 @@
       const curM = cur ? g.members[cur - 1] : null;
       const nextLine = !s.months
         ? 'ضيف المشتركين'
-        : (curM ? 'الدور دلوقتي: ' + curM.name + ' — ' + rosterDateLabel(g, rosterDate(g, cur)) : 'الجمعية لسه ما بدأتش — ' + rosterDateLabel(g, rosterDate(g, 1)));
+        : (curM ? 'الدور دلوقتي: ' + curM.name + ' — ' + fmtWeekdayShort(rosterDate(g, cur)) : 'الجمعية لسه ما بدأتش — ' + fmtWeekdayShort(rosterDate(g, 1)));
       return '<button type="button" class="card" data-rid="' + esc(g.id) + '">' +
           '<div class="card-top"><span class="card-title">' +
             '<span class="dot" style="background:' + esc(g.color) + '"></span>' +
@@ -2823,14 +2835,14 @@
 
     if (!cur) {
       html += '<div class="mgr-turn now"><span class="mgr-turn-k">الجمعية لسه ما بدأتش</span>' +
-        '<b class="mgr-turn-name">أول ' + esc(rosterUnit(g)) + ': ' + esc(fmtFullDate(rosterDate(g, 1))) + '</b>' +
+        '<b class="mgr-turn-name">أول ' + esc(rosterUnit(g)) + ': ' + esc(fmtWeekdayDate(rosterDate(g, 1))) + '</b>' +
         '<span class="mgr-turn-sub">أول واحد بيقبض: ' + esc(g.members[0].name) + '</span></div>';
     } else {
       const m = g.members[cur - 1];
       html += '<div class="mgr-turn now">' +
         '<span class="mgr-turn-k">الدور دلوقتي — ' + esc(rosterPeriod(g, cur)) + ' من ' + n + '</span>' +
         '<b class="mgr-turn-name">' + esc(m.name) + '</b>' +
-        '<span class="mgr-turn-sub">' + esc(fmtFullDate(rosterDate(g, cur))) + ' · بيقبض ' + esc(fmt(pot)) + '</span>' +
+        '<span class="mgr-turn-sub">' + esc(fmtWeekdayDate(rosterDate(g, cur))) + ' · بيقبض ' + esc(fmt(pot)) + '</span>' +
         phoneActionsHTML(m) +
         '</div>';
       if (cur < n) {
@@ -2838,10 +2850,10 @@
         html += '<div class="mgr-turn next">' +
           '<span class="mgr-turn-k">اللي بعده — ' + esc(rosterPeriod(g, cur + 1)) + '</span>' +
           '<b class="mgr-turn-name">' + esc(nx.name) + '</b>' +
-          '<span class="mgr-turn-sub">' + esc(fmtFullDate(rosterDate(g, cur + 1))) + '</span>' +
+          '<span class="mgr-turn-sub">' + esc(fmtWeekdayDate(rosterDate(g, cur + 1))) + '</span>' +
           '</div>';
       } else {
-        html += '<div class="mgr-turn next"><span class="mgr-turn-k">ده آخر دور في الجمعية</span><b class="mgr-turn-name">الجمعية بتخلص ' + esc(fmtFullDate(rosterDate(g, n))) + '</b></div>';
+        html += '<div class="mgr-turn next"><span class="mgr-turn-k">ده آخر دور في الجمعية</span><b class="mgr-turn-name">الجمعية بتخلص ' + esc(fmtWeekdayDate(rosterDate(g, n))) + '</b></div>';
       }
     }
 
@@ -2922,7 +2934,7 @@
     g.members.forEach(function (m, idx) {
       const ms = memberStats(g, idx);
       const chip = ms.missed > 0
-        ? '<span class="chip partial">متأخر ' + ms.missed + ' ' + esc(rosterUnits(g)) + '</span>'
+        ? '<span class="chip partial">متأخر ' + esc(rosterCountWord(g, ms.missed)) + '</span>'
         : '<span class="chip paid">منتظم</span>';
       html += '<div class="mgr-row">' +
           '<div class="mgr-row-top">' +
@@ -3188,7 +3200,7 @@
     }
     const n = Math.max(2, Math.floor(calcNum(CALC_IDS.count) || draftMgr.members.length || 0));
     note.textContent = n + ' ' + rosterUnits(draftMgr) + ' · ' + freqWord(draftMgr, 'every') + '، من ' +
-      fmtFullDate(rosterDate(draftMgr, 1)) + ' لـ ' + fmtFullDate(rosterDate(draftMgr, n)) + '.';
+      fmtWeekdayDate(rosterDate(draftMgr, 1)) + ' لـ ' + fmtWeekdayDate(rosterDate(draftMgr, n)) + '.';
   }
 
   function mgrMemberMove(from, to) {
