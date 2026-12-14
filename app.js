@@ -74,6 +74,12 @@
     const d = Math.min(p.d, daysInMonth(y, m + 1));
     return isoDate(y, m + 1, d);
   }
+  function addDaysISO(startISO, k) {
+    const p = parseISO(startISO);
+    if (!p) return '';
+    const d = new Date(Date.UTC(p.y, p.m - 1, p.d + k));
+    return isoDate(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+  }
   function toDate(iso) {
     const p = parseISO(iso);
     return p ? new Date(Date.UTC(p.y, p.m - 1, p.d)) : null;
@@ -2525,6 +2531,7 @@
       icon: isIcon(g.icon) ? g.icon : '',
       amount: Math.max(0, r2(g.amount)),
       start: isISO(g.start) ? g.start : todayISO(),
+      freq: FREQ[g.freq] ? g.freq : 'month',
       note: String(g.note == null ? '' : g.note).slice(0, 200),
       members: members,
       paid: paid,
@@ -2537,8 +2544,31 @@
     return null;
   }
 
+  // how often an installment comes round: monthly (default), weekly or daily
+  const FREQ = {
+    month: { btn: 'شهري', adj: 'الشهري', one: 'شهر', many: 'شهور', def: 'الشهر', every: 'كل شهر' },
+    week: { btn: 'أسبوعي', adj: 'الأسبوعي', one: 'أسبوع', many: 'أسابيع', def: 'الأسبوع', every: 'كل أسبوع' },
+    day: { btn: 'يومي', adj: 'اليومي', one: 'يوم', many: 'أيام', def: 'اليوم', every: 'كل يوم' }
+  };
+
+  function rosterFreq(g) { return (g && FREQ[g.freq]) ? g.freq : 'month'; }
+  function freqWord(g, kind) { return FREQ[rosterFreq(g)][kind]; }
+  function rosterUnit(g) { return freqWord(g, 'one'); }
+  function rosterUnits(g) { return freqWord(g, 'many'); }
+  function rosterPeriod(g, i) { return freqWord(g, 'def') + ' ' + i; }
+  function rosterPeriodsLabel(g) { return 'ال' + freqWord(g, 'many'); }
+  function rosterInstallmentLabel(g) { return 'القسط ' + freqWord(g, 'adj'); }
+  function rosterDateLabel(g, iso) {
+    return rosterFreq(g) === 'month' ? fmtMonthYear(iso) : fmtFullDate(iso);
+  }
+
   function rosterMonths(g) { return g.members.length; }
-  function rosterDate(g, i) { return addMonthsISO(g.start, i - 1); }
+  function rosterDate(g, i) {
+    const f = rosterFreq(g);
+    if (f === 'week') return addDaysISO(g.start, 7 * (i - 1));
+    if (f === 'day') return addDaysISO(g.start, i - 1);
+    return addMonthsISO(g.start, i - 1);
+  }
   function rosterPot(g) { return r2(g.amount * rosterMonths(g)); }
 
   function cellOf(g, i, mid) {
@@ -2681,14 +2711,14 @@
       const curM = cur ? g.members[cur - 1] : null;
       const nextLine = !s.months
         ? 'ضيف المشتركين'
-        : (curM ? 'الدور دلوقتي: ' + curM.name + ' — ' + fmtMonthYear(rosterDate(g, cur)) : 'الجمعية لسه ما بدأتش — ' + fmtMonthYear(rosterDate(g, 1)));
+        : (curM ? 'الدور دلوقتي: ' + curM.name + ' — ' + rosterDateLabel(g, rosterDate(g, cur)) : 'الجمعية لسه ما بدأتش — ' + rosterDateLabel(g, rosterDate(g, 1)));
       return '<button type="button" class="card" data-rid="' + esc(g.id) + '">' +
           '<div class="card-top"><span class="card-title">' +
             '<span class="dot" style="background:' + esc(g.color) + '"></span>' +
             '<span class="card-name">' + (g.icon ? '<span class="card-icon">' + esc(g.icon) + '</span>' : '') + esc(g.name) + '</span></span>' +
           '<span class="card-payout">' + esc(memberLabel(s.months)) + '</span>' +
         '</div>' +
-        '<div class="card-meta">' + esc(fmt(g.amount)) + ' في الشهر × ' + s.months + ' شهر · الجمعية ' + esc(fmt(s.total)) + '</div>' +
+        '<div class="card-meta">' + esc(fmt(g.amount)) + ' ' + esc(freqWord(g, 'every')) + ' × ' + s.months + ' ' + esc(rosterUnits(g)) + ' · الجمعية ' + esc(fmt(s.total)) + '</div>' +
         '<div class="bar"><i style="width:' + Math.round(s.pct) + '%"></i></div>' +
         '<div class="card-row"><span>المحصل <b>' + esc(fmt(s.collected)) + '</b> من <b>' + esc(fmt(s.total)) + '</b></span></div>' +
         '<div class="card-next">' + esc(nextLine) + '</div>' +
@@ -2740,7 +2770,7 @@
 
     let html = '<section class="summary">' +
       '<div class="sum-item"><span class="sum-label">عدد المشتركين</span><span class="sum-value" data-msum="members">' + n + '</span></div>' +
-      '<div class="sum-item"><span class="sum-label">القسط الشهري</span><span class="sum-value" data-msum="amount">' + esc(fmt(g.amount)) + '</span></div>' +
+      '<div class="sum-item"><span class="sum-label">' + esc(rosterInstallmentLabel(g)) + '</span><span class="sum-value" data-msum="amount">' + esc(fmt(g.amount)) + '</span></div>' +
       '<div class="sum-item"><span class="sum-label">المحصل</span><span class="sum-value accent" data-msum="collected">' + esc(fmt(s.collected)) + '</span></div>' +
       '<div class="sum-item"><span class="sum-label">المتبقي</span><span class="sum-value" data-msum="remaining">' + esc(fmt(s.remaining)) + '</span></div>' +
       '<div class="sum-item"><span class="sum-label">إجمالي الجمعية</span><span class="sum-value" data-msum="total">' + esc(fmt(s.total)) + '</span></div>' +
@@ -2755,7 +2785,7 @@
 
     html += '<div class="seg mgr-tabs" id="mgrTabs" role="tablist" aria-label="أقسام الجمعية">' +
         '<button type="button" data-mtab="turn" role="tab" class="' + (mgrTab === 'turn' ? 'on' : '') + '" aria-selected="' + (mgrTab === 'turn') + '">الدور</button>' +
-        '<button type="button" data-mtab="months" role="tab" class="' + (mgrTab === 'months' ? 'on' : '') + '" aria-selected="' + (mgrTab === 'months') + '">الشهور</button>' +
+        '<button type="button" data-mtab="months" role="tab" class="' + (mgrTab === 'months' ? 'on' : '') + '" aria-selected="' + (mgrTab === 'months') + '">' + esc(rosterPeriodsLabel(g)) + '</button>' +
         '<button type="button" data-mtab="members" role="tab" class="' + (mgrTab === 'members' ? 'on' : '') + '" aria-selected="' + (mgrTab === 'members') + '">المشتركين</button>' +
       '</div>';
 
@@ -2781,12 +2811,12 @@
 
     if (!cur) {
       html += '<div class="mgr-turn now"><span class="mgr-turn-k">الجمعية لسه ما بدأتش</span>' +
-        '<b class="mgr-turn-name">أول شهر: ' + esc(fmtFullDate(rosterDate(g, 1))) + '</b>' +
+        '<b class="mgr-turn-name">أول ' + esc(rosterUnit(g)) + ': ' + esc(fmtFullDate(rosterDate(g, 1))) + '</b>' +
         '<span class="mgr-turn-sub">أول واحد بيقبض: ' + esc(g.members[0].name) + '</span></div>';
     } else {
       const m = g.members[cur - 1];
       html += '<div class="mgr-turn now">' +
-        '<span class="mgr-turn-k">الدور دلوقتي — الشهر ' + cur + ' من ' + n + '</span>' +
+        '<span class="mgr-turn-k">الدور دلوقتي — ' + esc(rosterPeriod(g, cur)) + ' من ' + n + '</span>' +
         '<b class="mgr-turn-name">' + esc(m.name) + '</b>' +
         '<span class="mgr-turn-sub">' + esc(fmtFullDate(rosterDate(g, cur))) + ' · بيقبض ' + esc(fmt(pot)) + '</span>' +
         phoneActionsHTML(m) +
@@ -2794,12 +2824,12 @@
       if (cur < n) {
         const nx = g.members[cur];
         html += '<div class="mgr-turn next">' +
-          '<span class="mgr-turn-k">اللي بعده — الشهر ' + (cur + 1) + '</span>' +
+          '<span class="mgr-turn-k">اللي بعده — ' + esc(rosterPeriod(g, cur + 1)) + '</span>' +
           '<b class="mgr-turn-name">' + esc(nx.name) + '</b>' +
           '<span class="mgr-turn-sub">' + esc(fmtFullDate(rosterDate(g, cur + 1))) + '</span>' +
           '</div>';
       } else {
-        html += '<div class="mgr-turn next"><span class="mgr-turn-k">ده آخر دور في الجمعية</span><b class="mgr-turn-name">الجمعية بتخلص الشهر ده</b></div>';
+        html += '<div class="mgr-turn next"><span class="mgr-turn-k">ده آخر دور في الجمعية</span><b class="mgr-turn-name">الجمعية بتخلص ' + esc(fmtFullDate(rosterDate(g, n))) + '</b></div>';
       }
     }
 
@@ -2810,7 +2840,7 @@
       html += '<div class="order-row' + (isNow ? ' now' : '') + '">' +
           '<span class="order-no">' + i + '</span>' +
           '<span class="order-main"><b>' + esc(m.name) + '</b>' +
-            '<span class="order-sub">' + esc(fmtMonthYear(rosterDate(g, i))) + ' · ' + esc(fmt(pot)) + '</span>' +
+            '<span class="order-sub">' + esc(rosterDateLabel(g, rosterDate(g, i))) + ' · ' + esc(fmt(pot)) + '</span>' +
           '</span>' +
           (isNow ? '<span class="chip paid">دور دلوقتي</span>' : '') +
         '</div>';
@@ -2829,10 +2859,10 @@
     const collector = g.members[i - 1];
 
     let html = '<div class="mgr-month-nav">' +
-        '<button type="button" class="icon-btn" id="mgrPrev" aria-label="الشهر اللي فات"' + (i <= 1 ? ' disabled' : '') + '>' +
+        '<button type="button" class="icon-btn" id="mgrPrev" aria-label="' + esc(freqWord(g, 'def')) + ' اللي فات"' + (i <= 1 ? ' disabled' : '') + '>' +
           '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>' +
-        '<span class="mgr-month-title">الشهر ' + i + ' من ' + n + ' · ' + esc(fmtMonthYear(rosterDate(g, i))) + '</span>' +
-        '<button type="button" class="icon-btn" id="mgrNext" aria-label="الشهر الجاي"' + (i >= n ? ' disabled' : '') + '>' +
+        '<span class="mgr-month-title">' + esc(rosterPeriod(g, i)) + ' من ' + n + ' · ' + esc(rosterDateLabel(g, rosterDate(g, i))) + '</span>' +
+        '<button type="button" class="icon-btn" id="mgrNext" aria-label="' + esc(freqWord(g, 'def')) + ' الجاي"' + (i >= n ? ' disabled' : '') + '>' +
           '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>' +
       '</div>';
 
@@ -2842,7 +2872,7 @@
         '<div class="mgr-month-cell"><span>المتبقي</span><b>' + esc(fmt(Math.max(0, r2(exp - col)))) + '</b></div>' +
       '</div>' +
       '<div class="bar"><i style="width:' + (exp > 0 ? Math.round((col / exp) * 100) : 0) + '%"></i></div>' +
-      '<p class="mgr-month-note">' + cnt + ' من ' + n + ' دفعوا · اللي بيقبض الشهر ده: <b>' + esc(collector ? collector.name : '') + '</b> (' + esc(fmt(pot)) + ')</p>';
+      '<p class="mgr-month-note">' + cnt + ' من ' + n + ' دفعوا · اللي بيقبض ' + esc(freqWord(g, 'def')) + ' ده: <b>' + esc(collector ? collector.name : '') + '</b> (' + esc(fmt(pot)) + ')</p>';
 
     if (cnt < n) {
       html += '<button type="button" class="btn soft wide" id="mgrAllPaid">علّم الكل مدفوع</button>';
@@ -2880,7 +2910,7 @@
     g.members.forEach(function (m, idx) {
       const ms = memberStats(g, idx);
       const chip = ms.missed > 0
-        ? '<span class="chip partial">متأخر ' + ms.missed + ' شهر</span>'
+        ? '<span class="chip partial">متأخر ' + ms.missed + ' ' + esc(rosterUnits(g)) + '</span>'
         : '<span class="chip paid">منتظم</span>';
       html += '<div class="mgr-row">' +
           '<div class="mgr-row-top">' +
@@ -2888,8 +2918,8 @@
             '<span class="mgr-row-name">' + esc(m.name) + '</span>' +
             chip +
           '</div>' +
-          '<div class="mgr-row-line"><span>دفع <b>' + esc(fmt(ms.paidTotal)) + '</b> من ' + esc(fmt(ms.expected)) + ' (' + ms.paidMonths + ' من ' + rosterMonths(g) + ' شهر)</span></div>' +
-          '<div class="mgr-row-line"><span>بيقبض: ' + esc(fmtMonthYear(ms.turnDate)) + '</span></div>' +
+          '<div class="mgr-row-line"><span>دفع <b>' + esc(fmt(ms.paidTotal)) + '</b> من ' + esc(fmt(ms.expected)) + ' (' + ms.paidMonths + ' من ' + rosterMonths(g) + ' ' + esc(rosterUnits(g)) + ')</span></div>' +
+          '<div class="mgr-row-line"><span>بيقبض: ' + esc(rosterDateLabel(g, ms.turnDate)) + '</span></div>' +
           phoneActionsHTML(m) +
         '</div>';
     });
@@ -2965,7 +2995,7 @@
     } else if (derived === 'amount' && count >= 1 && total > 0) {
       const a = r2(total / count);
       if (amount !== a) calcSet(CALC_IDS.amount, a);
-      note = fmt(total) + ' ÷ ' + fmt(count) + ' فرد = ' + fmt(a) + ' · ده القسط الشهري.';
+      note = fmt(total) + ' ÷ ' + fmt(count) + ' فرد = ' + fmt(a) + ' · ده القسط.';
     } else if (derived === 'count' && amount > 0 && total > 0) {
       const exact = total / amount;
       const lo = Math.floor(exact + 1e-9);
@@ -3032,6 +3062,7 @@
       amount: g ? g.amount : '',
       start: g ? g.start : todayISO(),
       color: g ? g.color : PALETTE[state.roster.length % PALETTE.length],
+      freq: g ? rosterFreq(g) : 'month',
       note: g ? g.note : '',
       members: g ? g.members.map(function (m) { return { id: m.id, name: m.name, phone: m.phone }; })
                  : [{ id: uid(), name: '', phone: '' }, { id: uid(), name: '', phone: '' }]
@@ -3049,6 +3080,7 @@
     buildMgrColors();
     renderMgrMembersEditor();
     mgrCalcDerive();
+    refreshFreqUI();
     $('#mgrSheetBackdrop').hidden = false;
     $('#mgrSheet').hidden = false;
     requestAnimationFrame(function () {
@@ -3104,12 +3136,15 @@
   function renderMgrMembersEditor() {
     const box = $('#mMembers');
     const list = draftMgr ? draftMgr.members : [];
+    const hasStart = !!(draftMgr && isISO(draftMgr.start));
     box.innerHTML = list.map(function (m, idx) {
+      const due = hasStart ? rosterDate(draftMgr, idx + 1) : '';
       return '<div class="mm-row" data-mid="' + esc(m.id) + '">' +
           '<span class="mm-no">' + (idx + 1) + '</span>' +
           '<div class="mm-fields">' +
-            '<input class="mm-name" type="text" maxlength="40" placeholder="اسم المشترك" value="' + esc(m.name) + '" aria-label="اسم المشترك ' + (idx + 1) + '">' +
+            '<input class="mm-name" type="text" maxlength="40" placeholder="' + esc('مشترك ' + (idx + 1)) + '" value="' + esc(m.name) + '" aria-label="اسم المشترك ' + (idx + 1) + '">' +
             '<input class="mm-phone" type="tel" inputmode="tel" maxlength="25" placeholder="رقم الموبايل" value="' + esc(m.phone) + '" aria-label="رقم المشترك ' + (idx + 1) + '">' +
+            (due ? '<span class="mm-date">بيقبض ' + esc(rosterDateLabel(draftMgr, due)) + '</span>' : '') +
           '</div>' +
           '<div class="mm-tools">' +
             '<button type="button" class="mm-btn" data-mup="' + idx + '" aria-label="فوق"' + (idx === 0 ? ' disabled' : '') + '>▲</button>' +
@@ -3118,8 +3153,28 @@
           '</div>' +
         '</div>';
     }).join('');
-    $('#mCount2').textContent = list.length + ' مشترك · ' + list.length + ' شهر';
+    $('#mCount2').textContent = list.length + ' مشترك · ' + list.length + ' ' + rosterUnits(draftMgr);
     if ($('#mCount') && String($('#mCount').value) !== String(list.length)) $('#mCount').value = list.length;
+    refreshFreqUI();
+  }
+
+  function refreshFreqUI() {
+    const f = draftMgr ? rosterFreq(draftMgr) : 'month';
+    Array.prototype.forEach.call(document.querySelectorAll('#mFreq button'), function (b) {
+      const on = b.getAttribute('data-freq') === f;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+    const note = $('#mFreqNote');
+    if (!note) return;
+    if (!draftMgr) { note.textContent = ''; return; }
+    if (!isISO(draftMgr.start)) {
+      note.textContent = 'اختار تاريخ أول قسط عشان تواريخ السداد تتوزّع على المشتركين.';
+      return;
+    }
+    const n = Math.max(2, Math.floor(calcNum(CALC_IDS.count) || draftMgr.members.length || 0));
+    note.textContent = n + ' ' + rosterUnits(draftMgr) + ' · ' + freqWord(draftMgr, 'every') + '، من ' +
+      fmtFullDate(rosterDate(draftMgr, 1)) + ' لـ ' + fmtFullDate(rosterDate(draftMgr, n)) + '.';
   }
 
   function mgrMemberMove(from, to) {
@@ -3137,9 +3192,17 @@
     const name = $('#mName').value.trim();
     const amount = Number($('#mAmount').value);
     const start = $('#mStart').value;
-    const members = draftMgr.members
-      .map(function (m) { return { id: m.id, name: String(m.name || '').trim(), phone: String(m.phone || '').trim() }; })
-      .filter(function (m) { return !!m.name; });
+    const wantCount = Math.floor(Number($('#mCount').value) || 0);
+    const target = Math.max(2, wantCount || draftMgr.members.length);
+    const rows = draftMgr.members.slice(0, target);
+    while (rows.length < target) rows.push({ id: uid(), name: '', phone: '' });
+    // a member left without a name is saved under a temporary one, never dropped
+    let tempNames = 0;
+    const members = rows.map(function (m, idx) {
+      const clean = { id: m.id, name: String(m.name || '').trim(), phone: String(m.phone || '').trim() };
+      if (!clean.name) { clean.name = 'مشترك ' + (idx + 1); tempNames++; }
+      return clean;
+    });
     const err = function (msg) {
       const el = $('#mgrError');
       el.textContent = msg;
@@ -3147,17 +3210,16 @@
       $('#mgrSheet').scrollTop = $('#mgrSheet').scrollHeight;
     };
     if (!name) return err('اكتب اسم الجمعية.');
-    if (!(amount > 0)) return err('اكتب القسط الشهري، أو المبلغ النهائي وعدد الأفراد.');
-    if (!isISO(start)) return err('اختار تاريخ أول شهر.');
-    if (members.length < 2) return err('لازم مشتركين على الأقل اتنين، وكل واحد له اسم.');
-    const wantCount = Math.floor(Number($('#mCount').value) || 0);
-    if (wantCount > members.length) return err('عدد الأفراد ' + wantCount + '، وفي ' + members.length + ' اسم بس. كمّل باقي الأسماء أو قلل العدد.');
+    if (!(amount > 0)) return err('اكتب القسط، أو المبلغ النهائي وعدد الأفراد.');
+    if (!isISO(start)) return err('اختار تاريخ أول قسط.');
+    if (members.length < 2) return err('لازم مشتركين على الأقل اتنين.');
 
     const payload = normalizeRoster({
       id: draftMgr.id || undefined,
       name: name,
       amount: amount,
       start: start,
+      freq: draftMgr.freq,
       color: draftMgr.color,
       note: $('#mNote').value,
       members: members,
@@ -3175,7 +3237,7 @@
     mgrMonth = Math.max(1, currentTurnIndex(payload) || 1);
     if (location.hash === '#/m/' + id) render();
     else location.hash = '#/m/' + id;
-    toast(idx >= 0 ? 'اتحفظت التعديلات' : 'اتعملت الجمعية');
+    toast((idx >= 0 ? 'اتحفظت التعديلات' : 'اتعملت الجمعية') + (tempNames ? ' · ' + tempNames + ' اسم مؤقت تقدر تغيّره' : ''));
   }
 
   function deleteMgr() {
@@ -3194,7 +3256,7 @@
   /* ---------- manager CSV ---------- */
 
   function rosterCSVRows(g) {
-    const rows = [['الشهر', 'التاريخ', 'المشترك', 'الموبايل', 'الحالة', 'طريقة الدفع', 'ملاحظة']];
+    const rows = [[freqWord(g, 'def'), 'التاريخ', 'المشترك', 'الموبايل', 'الحالة', 'طريقة الدفع', 'ملاحظة']];
     const n = rosterMonths(g);
     for (let i = 1; i <= n; i++) {
       const date = rosterDate(g, i);
@@ -3339,6 +3401,20 @@
       mgrCalcCountTouched();
       const names = $('#mMembers').querySelectorAll('.mm-name');
       if (names.length) names[names.length - 1].focus();
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('#mFreq button'), function (b) {
+      b.addEventListener('click', function () {
+        if (!draftMgr) return;
+        draftMgr.freq = b.getAttribute('data-freq');
+        renderMgrMembersEditor();
+        refreshFreqUI();
+      });
+    });
+    $('#mStart').addEventListener('change', function () {
+      if (!draftMgr) return;
+      draftMgr.start = $('#mStart').value;
+      renderMgrMembersEditor();
+      refreshFreqUI();
     });
     [CALC_IDS.count, CALC_IDS.total, CALC_IDS.amount].forEach(function (sel) {
       $(sel).addEventListener('input', function () {

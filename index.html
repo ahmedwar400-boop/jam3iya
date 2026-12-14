@@ -482,8 +482,8 @@
           <input id="mTotal" type="number" inputmode="decimal" min="0" step="any" placeholder="10000" aria-label="المبلغ النهائي">
         </label>
         <label class="calc-cell">
-          <span>القسط الشهري</span>
-          <input id="mAmount" type="number" inputmode="decimal" min="0" step="any" placeholder="1000" aria-label="قيمة القسط الشهري">
+          <span>القسط</span>
+          <input id="mAmount" type="number" inputmode="decimal" min="0" step="any" placeholder="1000" aria-label="قيمة القسط">
         </label>
         <label class="calc-cell">
           <span>عدد الأفراد</span>
@@ -493,8 +493,18 @@
       <p class="calc-note" id="mCalcNote" aria-live="polite"></p>
     </div>
 
+    <div class="field">
+      <span>دورية السداد</span>
+      <div class="seg" id="mFreq" role="radiogroup" aria-label="دورية السداد">
+        <button type="button" data-freq="month" role="radio" aria-checked="true">شهري</button>
+        <button type="button" data-freq="week" role="radio" aria-checked="false">أسبوعي</button>
+        <button type="button" data-freq="day" role="radio" aria-checked="false">يومي</button>
+      </div>
+      <p class="hint" id="mFreqNote" aria-live="polite"></p>
+    </div>
+
     <label class="field">
-      <span>أول شهر</span>
+      <span>تاريخ أول قسط</span>
       <input id="mStart" type="date">
     </label>
 
@@ -508,7 +518,8 @@
       <p class="hint" id="mCount2"></p>
       <div id="mMembers" class="mm-list"></div>
       <button type="button" class="btn soft wide" id="mAddMember">+ ضيف مشترك</button>
-      <p class="hint">الترتيب هو ترتيب القبض: أول واحد في القايمة بيقبض أول شهر، والتاني الشهر اللي بعده، وهكذا.</p>
+      <p class="hint">الترتيب هو ترتيب القبض: أول واحد في القايمة بيقبض أول قسط، والتاني اللي بعده، وهكذا.</p>
+      <p class="hint">أي مشترك تسيبه من غير اسم بيتحفظ باسم مؤقت (مشترك 4، مشترك 5...) وتقدر تغيّره في أي وقت.</p>
     </div>
 
     <label class="field">
@@ -528,6 +539,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script src="app.js?v=29"></script>
+<script src="app.js?v=30"></script>
 </body>
 </html>
