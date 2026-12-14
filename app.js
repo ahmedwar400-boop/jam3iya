@@ -1318,7 +1318,7 @@
       '<div class="sum-item"><span class="sum-label">المتبقي</span><span class="sum-value" data-sum="remaining">' + esc(fmt(s.remaining)) + '</span></div>' +
       '<div class="sum-item"><span class="sum-label">شهور مدفوعة</span><span class="sum-value" data-sum="paidMonths">' + s.paidMonths + '</span></div>' +
       '<div class="sum-item"><span class="sum-label">شهور متبقية</span><span class="sum-value" data-sum="monthsLeft">' + s.monthsLeft + '</span></div>' +
-      '<div class="sum-item"><span class="sum-label">تاريخ الاستلام</span><span class="sum-value" data-sum="payout">' + esc(s.payoutDate ? fmtMonthYear(s.payoutDate) : 'لم يُحدد') + '</span></div>' +
+      '<div class="sum-item"><span class="sum-label">تاريخ الاستلام</span><span class="sum-value" data-sum="payout">' + esc(s.payoutDate ? fmtWeekdayDate(s.payoutDate) : 'لم يُحدد') + '</span></div>' +
       '</section>';
 
     if (s.varies) {
@@ -1355,7 +1355,7 @@
         '<div class="mrow-head">' +
           '<div class="mrow-titles">' +
             '<span class="mrow-title">الشهر ' + i + '</span>' +
-            '<span class="mrow-date">' + esc(fmtFullDate(date)) + '</span>' +
+            '<span class="mrow-date">' + esc(fmtWeekdayDate(date)) + '</span>' +
           '</div>' +
           '<div class="chips">' +
             (isPayout ? '<span class="chip payout">شهر الاستلام</span>' : '') +
