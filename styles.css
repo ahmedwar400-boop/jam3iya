@@ -943,3 +943,37 @@ html.dark .dua-card{background:rgba(122,214,189,.14);border-color:rgba(122,214,1
 html.dark .creator-dua{background:rgba(255,255,255,.06);border-color:var(--line)}
 html.dark .creator-mail{background:rgba(122,214,189,.16);border-color:rgba(122,214,189,.3);color:var(--accent)}
 html.dark .switch i{background:#e9f3f0}
+
+/* ---------- تقرير الجمعية: جدول زي إكسل ---------- */
+.xl-note{font-size:12.5px;color:var(--muted);line-height:1.65;margin:2px 2px 10px}
+.xl-scroll{
+  overflow-x:auto;-webkit-overflow-scrolling:touch;
+  border:1px solid var(--line);border-radius:14px;background:var(--card);
+}
+.xl{width:100%;border-collapse:collapse;font-size:11.5px}
+.xl th,.xl td{padding:9px 7px;white-space:nowrap;text-align:start;border-bottom:1px solid var(--line)}
+.xl thead th{
+  background:var(--accent-soft);color:var(--accent-dark);
+  font-size:11px;font-weight:700;line-height:1.3;border-bottom:1px solid var(--line);
+}
+.xl tbody tr:nth-child(odd) td{background:var(--card)}
+.xl tbody tr:nth-child(even) td{background:var(--card-2)}
+.xl tbody tr:last-child td{border-bottom:1px solid var(--line)}
+.xl tfoot th,.xl tfoot td{
+  background:var(--accent-soft);color:var(--text);font-weight:700;
+  border-bottom:0;border-top:1px solid var(--line);
+}
+.xl .xl-name{position:sticky;inset-inline-start:0;z-index:1;font-weight:600}
+.xl thead .xl-name{background:var(--accent-soft)}
+.xl tfoot .xl-name{background:var(--accent-soft)}
+.xl tbody tr:nth-child(odd) .xl-name{background:var(--card)}
+.xl tbody tr:nth-child(even) .xl-name{background:var(--card-2)}
+.xl .xl-num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.xl td.accent{color:var(--accent);font-weight:700}
+.xl td.warn{color:var(--warn)}
+.xl-order{display:inline-block;min-width:14px;color:var(--muted);font-size:11px;margin-inline-end:5px}
+.xl-name-t{font-weight:600}
+.xl-sub{display:block;font-size:10.5px;color:var(--muted);font-weight:400;margin-top:2px;margin-inline-start:19px;white-space:normal;line-height:1.45}
+.xl-foot{font-size:12px;color:var(--muted);margin:8px 2px 0;line-height:1.65}
+#mgrXlsx{display:flex;align-items:center;justify-content:center;gap:8px}
+#mgrXlsx svg{flex:0 0 auto}

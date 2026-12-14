@@ -2926,10 +2926,12 @@
         '<button type="button" data-mtab="turn" role="tab" class="' + (mgrTab === 'turn' ? 'on' : '') + '" aria-selected="' + (mgrTab === 'turn') + '">الدور</button>' +
         '<button type="button" data-mtab="months" role="tab" class="' + (mgrTab === 'months' ? 'on' : '') + '" aria-selected="' + (mgrTab === 'months') + '">' + esc(rosterPeriodsLabel(g)) + '</button>' +
         '<button type="button" data-mtab="members" role="tab" class="' + (mgrTab === 'members' ? 'on' : '') + '" aria-selected="' + (mgrTab === 'members') + '">المشتركين</button>' +
+        '<button type="button" data-mtab="report" role="tab" class="' + (mgrTab === 'report' ? 'on' : '') + '" aria-selected="' + (mgrTab === 'report') + '">التقرير</button>' +
       '</div>';
 
     if (mgrTab === 'turn') html += mgrTurnHTML(g);
     else if (mgrTab === 'months') html += mgrMonthsHTML(g);
+    else if (mgrTab === 'report') html += mgrReportHTML(g);
     else html += mgrMembersHTML(g);
 
     if (g.note) html += '<div class="note">' + esc(g.note) + '</div>';
@@ -3085,6 +3087,380 @@
     });
     html += '</div>';
     return html;
+  }
+
+  /* ---------- تقرير الجمعية: جدول زي إكسل + تصدير xlsx ---------- */
+
+  function fmtShortISO(iso) {
+    const p = parseISO(iso);
+    return p ? p.d + '/' + p.m + '/' + p.y : '—';
+  }
+
+  // صف لكل مشترك: المطلوب / المدفوع / المتبقي / تاريخ آخر دفعة
+  function memberReport(g) {
+    const n = rosterMonths(g);
+    const per = r2(g.amount);
+    const rows = g.members.map(function (m, idx) {
+      let paidPeriods = 0, last = '', missed = 0;
+      for (let i = 1; i <= n; i++) {
+        const cell = cellOf(g, i, m.id);
+        if (cell) {
+          paidPeriods++;
+          if (cell.at && cell.at > last) last = cell.at;
+        } else if (datePassed(rosterDate(g, i))) {
+          missed++;
+        }
+      }
+      const expected = r2(per * n);
+      const paid = r2(per * paidPeriods);
+      return {
+        order: idx + 1,
+        name: m.name,
+        expected: expected,
+        paid: paid,
+        remaining: Math.max(0, r2(expected - paid)),
+        periods: paidPeriods,
+        missed: missed,
+        last: last
+      };
+    });
+    const total = { expected: 0, paid: 0, remaining: 0 };
+    rows.forEach(function (r) {
+      total.expected += r.expected;
+      total.paid += r.paid;
+      total.remaining += r.remaining;
+    });
+    total.expected = r2(total.expected);
+    total.paid = r2(total.paid);
+    total.remaining = r2(total.remaining);
+    return { rows: rows, total: total, periods: n };
+  }
+
+  function mgrReportHTML(g) {
+    const rep = memberReport(g);
+    const n = rep.periods;
+    let html = '<p class="xl-note">جدول كل مشترك في سطر: المطلوب والمدفوع والمتبقي، وتحته تاريخ آخر دفعة، والإجماليات في آخر الجدول.</p>';
+
+    html += '<div class="xl-scroll"><table class="xl">' +
+        '<thead><tr>' +
+          '<th class="xl-name">المشترك</th>' +
+          '<th class="xl-num">المطلوب</th>' +
+          '<th class="xl-num">المدفوع</th>' +
+          '<th class="xl-num">المتبقي</th>' +
+        '</tr></thead><tbody>';
+
+    rep.rows.forEach(function (r) {
+      const done = r.expected > 0 && r.remaining <= 0;
+      const last = r.last ? 'آخر دفعة ' + fmtShortISO(r.last) : 'لسه مفيش دفعات';
+      html += '<tr>' +
+          '<td class="xl-name">' +
+            '<span class="xl-order">' + r.order + '</span>' +
+            '<span class="xl-name-t">' + esc(r.name) + '</span>' +
+            '<span class="xl-sub">' + esc(last) + '</span>' +
+          '</td>' +
+          '<td class="xl-num">' + esc(fmt(r.expected)) + '</td>' +
+          '<td class="xl-num' + (r.paid > 0 ? ' accent' : '') + '">' + esc(fmt(r.paid)) + '</td>' +
+          '<td class="xl-num' + (done ? '' : ' warn') + '">' + esc(fmt(r.remaining)) + '</td>' +
+        '</tr>';
+    });
+
+    html += '</tbody><tfoot><tr>' +
+        '<th class="xl-name">الإجمالي</th>' +
+        '<td class="xl-num">' + esc(fmt(rep.total.expected)) + '</td>' +
+        '<td class="xl-num">' + esc(fmt(rep.total.paid)) + '</td>' +
+        '<td class="xl-num">' + esc(fmt(rep.total.remaining)) + '</td>' +
+      '</tr></tfoot></table></div>';
+
+    html += '<p class="xl-note" style="margin-top:10px">' + n + ' ' + esc(rosterUnits(g)) + ' × ' + esc(fmt(g.amount)) + ' = ' + esc(fmt(rep.total.expected)) + ' لكل مشترك.</p>';
+
+    html += '<button type="button" class="btn primary wide" id="mgrXlsx" style="margin-top:6px">' +
+        '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10"/><path d="M8 10.5l4 4 4-4"/><path d="M5 19h14"/></svg>' +
+        'تنزيل ملف إكسل' +
+      '</button>';
+    html += '<p class="xl-foot">بينزل ملف xlsx يفتح على إكسل أو جوجل شيتس، بالعربي ومن اليمين للشمال.</p>';
+    return html;
+  }
+
+  function safeFileName(s) {
+    return String(s == null ? '' : s).replace(/[\\/:*?"<>|\s]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'jam3iya';
+  }
+
+  function exportRosterXLSX(g) {
+    try {
+      const bytes = xlsxBytes(g);
+      downloadBlob('jam3iya-' + safeFileName(g.name) + '-' + todayISO() + '.xlsx', bytes,
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      toast('الملف اتنزل');
+    } catch (e) {
+      alert('مش قادر أجهّز ملف الإكسل على الجهاز ده.');
+    }
+  }
+
+  function downloadBlob(filename, bytes, mime) {
+    const blob = new Blob([bytes], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 3000);
+  }
+
+  /* ---------- كتابة ملف xlsx من غير مكتبات ---------- */
+
+  const XML_BAD = /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g;
+
+  function xmlEsc(s) {
+    return String(s == null ? '' : s).replace(XML_BAD, '')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  const XLSX_STYLES =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.##"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/></numFmts>' +
+    '<fonts count="4">' +
+    '<font><sz val="11"/><color rgb="FF12211D"/><name val="Calibri"/></font>' +
+    '<font><b/><sz val="11"/><color rgb="FF12211D"/><name val="Calibri"/></font>' +
+    '<font><b/><sz val="14"/><color rgb="FF0A5F4F"/><name val="Calibri"/></font>' +
+    '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>' +
+    '</fonts>' +
+    '<fills count="4">' +
+    '<fill><patternFill patternType="none"/></fill>' +
+    '<fill><patternFill patternType="gray125"/></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FF0E7C66"/><bgColor indexed="64"/></patternFill></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFE6F2EF"/><bgColor indexed="64"/></patternFill></fill>' +
+    '</fills>' +
+    '<borders count="2">' +
+    '<border><left/><right/><top/><bottom/><diagonal/></border>' +
+    '<border><left style="thin"><color rgb="FFD8E2DF"/></left><right style="thin"><color rgb="FFD8E2DF"/></right>' +
+    '<top style="thin"><color rgb="FFD8E2DF"/></top><bottom style="thin"><color rgb="FFD8E2DF"/></bottom><diagonal/></border>' +
+    '</borders>' +
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+    '<cellXfs count="10">' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+    '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+    '<xf numFmtId="0" fontId="3" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>' +
+    '<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/>' +
+    '<xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>' +
+    '<xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>' +
+    '<xf numFmtId="164" fontId="1" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>' +
+    '</cellXfs>' +
+    '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
+    '</styleSheet>';
+
+  const XLSX_CONTENT_TYPES =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+    '<Default Extension="xml" ContentType="application/xml"/>' +
+    '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+    '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+    '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+    '</Types>';
+
+  const XLSX_ROOT_RELS =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+    '</Relationships>';
+
+  const XLSX_WORKBOOK_RELS =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+    '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+    '</Relationships>';
+
+  function xlsxSheetName(g) {
+    const n = String(g.name || '').replace(/[\\\/\?\*\[\]:]/g, ' ').trim().slice(0, 28);
+    return n || 'التقرير';
+  }
+
+  function xlsxWorkbook(g) {
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+      '<sheets><sheet name="' + xmlEsc(xlsxSheetName(g)) + '" sheetId="1" r:id="rId1"/></sheets>' +
+      '</workbook>';
+  }
+
+  function xlCell(ref, style, text) {
+    return '<c r="' + ref + '" s="' + style + '" t="inlineStr"><is><t xml:space="preserve">' + xmlEsc(text) + '</t></is></c>';
+  }
+  function xlMoney(ref, style, val) {
+    return '<c r="' + ref + '" s="' + style + '"><v>' + r2(val) + '</v></c>';
+  }
+  function xlDate(ref, style, iso) {
+    const p = parseISO(iso);
+    if (!p) return xlCell(ref, style, '—');
+    const serial = Math.round((Date.UTC(p.y, p.m - 1, p.d) - Date.UTC(1899, 11, 30)) / 86400000);
+    return '<c r="' + ref + '" s="' + style + '"><v>' + serial + '</v></c>';
+  }
+
+  function xlsxSheet(g) {
+    const rep = memberReport(g);
+    const rows = [];
+    rows.push('<row r="1" ht="26" customHeight="1">' + xlCell('A1', 1, 'تقرير «' + g.name + '»') + '</row>');
+    rows.push('<row r="2">' + xlCell('A2', 2,
+      'القسط: ' + fmt(g.amount) +
+      ' · عدد المشتركين: ' + rep.periods +
+      ' · إجمالي الجمعية: ' + fmt(rep.total.expected)) + '</row>');
+    rows.push('<row r="3">' + xlCell('A3', 2,
+      'المحصل: ' + fmt(rep.total.paid) +
+      ' · المتبقي: ' + fmt(rep.total.remaining) +
+      ' · اتعمل في ' + fmtWeekdayDate(todayISO())) + '</row>');
+
+    const head = ['م', 'المشترك', 'المطلوب', 'المدفوع', 'المتبقي', 'آخر دفعة'];
+    const cols = ['A', 'B', 'C', 'D', 'E', 'F'];
+    rows.push('<row r="5" ht="22" customHeight="1">' + head.map(function (h, i) {
+      return xlCell(cols[i] + '5', 3, h);
+    }).join('') + '</row>');
+
+    let r = 6;
+    rep.rows.forEach(function (x) {
+      rows.push('<row r="' + r + '">' +
+        '<c r="A' + r + '" s="9"><v>' + x.order + '</v></c>' +
+        xlCell('B' + r, 4, x.name) +
+        xlMoney('C' + r, 5, x.expected) +
+        xlMoney('D' + r, 5, x.paid) +
+        xlMoney('E' + r, 5, x.remaining) +
+        xlDate('F' + r, 6, x.last) +
+        '</row>');
+      r++;
+    });
+
+    rows.push('<row r="' + r + '">' +
+      xlCell('A' + r, 7, '') +
+      xlCell('B' + r, 7, 'الإجمالي') +
+      xlMoney('C' + r, 8, rep.total.expected) +
+      xlMoney('D' + r, 8, rep.total.paid) +
+      xlMoney('E' + r, 8, rep.total.remaining) +
+      xlCell('F' + r, 7, '') +
+      '</row>');
+
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+      '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' +
+      '<dimension ref="A1:F' + r + '"/>' +
+      '<sheetViews><sheetView rightToLeft="1" tabSelected="1" workbookViewId="0">' +
+      '<pane ySplit="5" topLeftCell="A6" activePane="bottomLeft" state="frozen"/>' +
+      '</sheetView></sheetViews>' +
+      '<sheetFormatPr defaultRowHeight="18"/>' +
+      '<cols><col min="1" max="1" width="4.5" customWidth="1"/>' +
+      '<col min="2" max="2" width="24" customWidth="1"/>' +
+      '<col min="3" max="5" width="12.5" customWidth="1"/>' +
+      '<col min="6" max="6" width="12" customWidth="1"/></cols>' +
+      '<sheetData>' + rows.join('') + '</sheetData>' +
+      (r > 6 ? '<autoFilter ref="A5:F' + (r - 1) + '"/>' : '') +
+      '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>' +
+      '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="1"/>' +
+      '</worksheet>';
+  }
+
+  const CRC_TABLE = (function () {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+
+  function crc32(bytes) {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  // zip من غير ضغط (store) — كافي لملف إكسل صغير
+  function zipStore(files) {
+    const enc = new TextEncoder();
+    const parts = [];
+    const central = [];
+    let offset = 0;
+
+    files.forEach(function (f) {
+      const name = enc.encode(f.name);
+      const crc = crc32(f.data);
+
+      const local = new Uint8Array(30 + name.length);
+      const lv = new DataView(local.buffer);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true);
+      lv.setUint16(6, 0x0800, true);
+      lv.setUint16(8, 0, true);
+      lv.setUint16(10, 0, true);
+      lv.setUint16(12, 0x0021, true);
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, f.data.length, true);
+      lv.setUint32(22, f.data.length, true);
+      lv.setUint16(26, name.length, true);
+      lv.setUint16(28, 0, true);
+      local.set(name, 30);
+      parts.push(local, f.data);
+
+      const cd = new Uint8Array(46 + name.length);
+      const cv = new DataView(cd.buffer);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0x0800, true);
+      cv.setUint16(10, 0, true);
+      cv.setUint16(12, 0, true);
+      cv.setUint16(14, 0x0021, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, f.data.length, true);
+      cv.setUint32(24, f.data.length, true);
+      cv.setUint16(28, name.length, true);
+      cv.setUint16(30, 0, true);
+      cv.setUint16(32, 0, true);
+      cv.setUint16(34, 0, true);
+      cv.setUint16(36, 0, true);
+      cv.setUint32(38, 0, true);
+      cv.setUint32(42, offset, true);
+      cd.set(name, 46);
+      central.push(cd);
+
+      offset += local.length + f.data.length;
+    });
+
+    const cdSize = central.reduce(function (a, c) { return a + c.length; }, 0);
+    const end = new Uint8Array(22);
+    const ev = new DataView(end.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(4, 0, true);
+    ev.setUint16(6, 0, true);
+    ev.setUint16(8, files.length, true);
+    ev.setUint16(10, files.length, true);
+    ev.setUint32(12, cdSize, true);
+    ev.setUint32(16, offset, true);
+    ev.setUint16(20, 0, true);
+
+    const all = parts.concat(central, [end]);
+    const total = all.reduce(function (a, c) { return a + c.length; }, 0);
+    const out = new Uint8Array(total);
+    let pos = 0;
+    all.forEach(function (c) { out.set(c, pos); pos += c.length; });
+    return out;
+  }
+
+  function xlsxBytes(g) {
+    const enc = new TextEncoder();
+    return zipStore([
+      { name: '[Content_Types].xml', data: enc.encode(XLSX_CONTENT_TYPES) },
+      { name: '_rels/.rels', data: enc.encode(XLSX_ROOT_RELS) },
+      { name: 'xl/workbook.xml', data: enc.encode(xlsxWorkbook(g)) },
+      { name: 'xl/_rels/workbook.xml.rels', data: enc.encode(XLSX_WORKBOOK_RELS) },
+      { name: 'xl/styles.xml', data: enc.encode(XLSX_STYLES) },
+      { name: 'xl/worksheets/sheet1.xml', data: enc.encode(xlsxSheet(g)) }
+    ]);
   }
 
   function phoneActionsHTML(m) {
@@ -3510,6 +3886,7 @@
     }
     if (e.target.closest('#mgrEditFromBody')) { mgrDeleteAsk = false; openMgrSheet(g.id); return; }
     if (e.target.closest('#mgrCsvOne')) { exportRosterCSV(g, 'jam3iya-manager'); return; }
+    if (e.target.closest('#mgrXlsx')) { exportRosterXLSX(g); return; }
     if (e.target.closest('#mgrDeleteFromBody')) {
       mgrDeleteAsk = true;
       renderMgrDetail(g);
