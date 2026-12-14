@@ -146,6 +146,42 @@
     '--shadow': '0 1px 2px rgba(0,0,0,.28), 0 8px 22px rgba(0,0,0,.20)'
   };
 
+  const THEME_KEY = 'jam3iya.theme.v1';
+  const THEME_LABEL = { auto: 'تلقائي', light: 'فاتح', dark: 'غامق' };
+  let themeMode = (function () {
+    try {
+      const v = localStorage.getItem(THEME_KEY);
+      return (v === 'light' || v === 'dark') ? v : 'auto';
+    } catch (e) { return 'auto'; }
+  })();
+
+  function setThemeMode(m) {
+    themeMode = (m === 'light' || m === 'dark') ? m : 'auto';
+    try {
+      if (themeMode === 'auto') localStorage.removeItem(THEME_KEY);
+      else localStorage.setItem(THEME_KEY, themeMode);
+    } catch (e) {}
+    reapplyTheme();
+    refreshThemeUI();
+  }
+
+  function reapplyTheme() {
+    const rg = currentId ? getRoster(currentId) : null;
+    if (rg) { applyTheme(rg.color); return; }
+    const g = currentId ? getGroup(currentId) : null;
+    applyTheme(g ? g.color : null);
+  }
+
+  function refreshThemeUI() {
+    const el = $('#themeState');
+    if (el) el.textContent = THEME_LABEL[themeMode] || THEME_LABEL.auto;
+    Array.prototype.forEach.call(document.querySelectorAll('#themeSeg button'), function (b) {
+      const on = b.getAttribute('data-theme') === themeMode;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+  }
+
   function hexToRgb(hex) {
     const h = String(hex || '').replace('#', '');
     return {
@@ -178,13 +214,39 @@
 
   const themeMeta = $('meta[name="theme-color"]');
 
+  function setThemeVars(root, vars) {
+    Object.keys(vars).forEach(function (k) { root.style.setProperty(k, vars[k]); });
+  }
+
   function applyTheme(color) {
     applyRows();
     const root = document.documentElement;
     const base = Object.assign({}, BASE_THEME);
 
+    if (themeMode === 'dark') {
+      root.classList.add('dark');
+      setThemeVars(root, Object.assign({}, base, DARK_THEME, {
+        '--bg': '#0b0f0e',
+        '--appbar-bg': 'rgba(11,15,14,.92)',
+        '--sheet-bg': '#121917'
+      }));
+      if (themeMeta) themeMeta.setAttribute('content', '#0b0f0e');
+      return;
+    }
+
+    if (themeMode === 'light') {
+      root.classList.remove('dark');
+      setThemeVars(root, Object.assign({}, base, {
+        '--bg': '#f6f8f7',
+        '--appbar-bg': 'rgba(246,248,247,.92)',
+        '--sheet-bg': '#ffffff'
+      }));
+      if (themeMeta) themeMeta.setAttribute('content', '#0e7c66');
+      return;
+    }
+
     if (!isHex(color)) {
-      Object.keys(base).forEach(function (k) { root.style.setProperty(k, base[k]); });
+      setThemeVars(root, base);
       root.classList.remove('dark');
       if (themeMeta) themeMeta.setAttribute('content', '#0e7c66');
       return;
@@ -2499,6 +2561,7 @@
   function openSettings() {
     refreshLockUI();
     refreshRoleUI();
+    refreshThemeUI();
     buildRowPicks();
     $('#typeChooser').hidden = true;
     $('#settingsBackdrop').hidden = false;
@@ -3494,6 +3557,11 @@
         closeSettings();
       });
     });
+
+    Array.prototype.forEach.call(document.querySelectorAll('#themeSeg button'), function (b) {
+      b.addEventListener('click', function () { setThemeMode(b.getAttribute('data-theme')); });
+    });
+    refreshThemeUI();
 
     $('#mgrAddBtn').addEventListener('click', function () { openMgrSheet(null); });
     $('#mgrSettingsBtn').addEventListener('click', openSettings);

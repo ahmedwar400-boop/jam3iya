@@ -25,7 +25,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="جمعية خير">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="stylesheet" href="styles.css?v=42">
+<link rel="stylesheet" href="styles.css?v=43">
 </head>
 <body>
 
@@ -301,6 +301,21 @@
     <button type="button" data-role="manager" role="radio" aria-checked="false">مدير الجمعية</button>
   </div>
   <p class="set-note">تبديل النوع مش بيمسح أي بيانات. كل وضع بيعرض جمعياته هو، واللي عملته في الوضع التاني بيفضل زي ما هو.</p>
+
+  <div class="set-sep"></div>
+
+  <div class="set-row">
+    <div class="set-text">
+      <b>مظهر التطبيق</b>
+      <span class="set-sub" id="themeState">تلقائي</span>
+    </div>
+  </div>
+  <div class="seg" id="themeSeg" role="radiogroup" aria-label="مظهر التطبيق">
+    <button type="button" data-theme="auto" role="radio" aria-checked="true" class="on">تلقائي</button>
+    <button type="button" data-theme="light" role="radio" aria-checked="false">فاتح</button>
+    <button type="button" data-theme="dark" role="radio" aria-checked="false">غامق</button>
+  </div>
+  <p class="set-note">«تلقائي» بيمشي مع لون الجمعية. «فاتح» خلفية بيضاء، و«غامق» خلفية سوداء مريحة للعين. الاختيار بيتحفظ على الجهاز.</p>
 
   <div class="set-sep"></div>
 
@@ -588,6 +603,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script src="app.js?v=42"></script>
+<script src="app.js?v=43"></script>
 </body>
 </html>
