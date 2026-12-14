@@ -154,6 +154,9 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:.6}
 .confirm-box{border:1px solid rgba(190,60,50,.35);background:rgba(190,60,50,.07);border-radius:14px;padding:12px;margin-top:18px}
 .confirm-text{margin:0 0 10px;font-size:13px;line-height:1.7;font-weight:700;color:var(--text)}
 
+/* ---------- icons ---------- */
+.icon-btn svg,.fab svg,.appbar svg,.role-icon svg,.empty-icon svg,.type-choice svg{display:block}
+
 /* ---------- buttons ---------- */
 .btn{
   border:1px solid var(--line);

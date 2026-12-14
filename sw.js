@@ -1,7 +1,7 @@
 'use strict';
 
-const CACHE = 'jam3iya-v43';
-const V = 'v43';
+const CACHE = 'jam3iya-v44';
+const V = 'v44';
 const ASSETS = [
   './?v=' + V,
   './index.html?v=' + V,

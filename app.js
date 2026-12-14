@@ -3020,10 +3020,10 @@
 
     let html = '<div class="mgr-month-nav">' +
         '<button type="button" class="icon-btn" id="mgrPrev" aria-label="' + esc(freqWord(g, 'def')) + ' اللي فات"' + (i <= 1 ? ' disabled' : '') + '>' +
-          '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>' +
+          '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>' +
         '<span class="mgr-month-title">' + esc(rosterPeriod(g, i)) + ' من ' + n + ' · ' + esc(rosterDateLabel(g, rosterDate(g, i))) + '</span>' +
         '<button type="button" class="icon-btn" id="mgrNext" aria-label="' + esc(freqWord(g, 'def')) + ' الجاي"' + (i >= n ? ' disabled' : '') + '>' +
-          '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>' +
+          '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>' +
       '</div>';
 
     html += '<div class="mgr-month-sum">' +
@@ -3045,7 +3045,7 @@
       html += '<div class="mgr-row' + (paid ? ' paid' : '') + '" data-row="' + esc(m.id) + '">' +
           '<div class="mgr-row-top">' +
             '<button type="button" class="tick' + (paid ? ' on' : '') + '" data-tick="' + esc(m.id) + '" role="checkbox" aria-checked="' + paid + '" aria-label="' + (paid ? 'إلغاء دفع ' : 'تسجيل دفع ') + esc(m.name) + '">' +
-              '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>' +
+              '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>' +
             '</button>' +
             '<span class="mgr-row-name">' + esc(m.name) + '</span>' +
             '<span class="mgr-row-amt">' + esc(fmt(g.amount)) + '</span>' +
