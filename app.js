@@ -2983,9 +2983,10 @@
     const n = calcNum(CALC_IDS.count);
     if (n === null || n < 2) return;
     const target = Math.min(MAX_MONTHS, Math.floor(n));
-    const list = draftMgr.members;
-    if (list.length === target) return;
+    if (draftMgr.members.length === target) return;
     if ($('#mMembers').querySelectorAll('.mm-row').length) captureMgrMembers();
+    // captureMgrMembers swaps in a fresh array, so read the list after it
+    const list = draftMgr.members;
     let dropped = 0;
     while (list.length > target) {
       const m = list.pop();
