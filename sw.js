@@ -1,7 +1,7 @@
 'use strict';
 
-const CACHE = 'jam3iya-v44';
-const V = 'v44';
+const CACHE = 'jam3iya-v45';
+const V = 'v45';
 const ASSETS = [
   './?v=' + V,
   './index.html?v=' + V,
@@ -12,8 +12,8 @@ const ASSETS = [
   './icons/icon-512.png?v=' + V,
   './icons/icon-maskable-512.png?v=' + V,
   './icons/apple-touch-icon.png?v=' + V,
-  './fonts/amiri-quran-arabic.woff2?v=' + V,
-  './fonts/amiri-arabic.woff2?v=' + V
+  './fonts/amiri-quran-arabic.woff2',
+  './fonts/amiri-arabic.woff2'
 ];
 
 self.addEventListener('install', function (event) {
