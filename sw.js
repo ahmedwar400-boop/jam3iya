@@ -1,7 +1,7 @@
 'use strict';
 
-const CACHE = 'jam3iya-v21';
-const V = 'v21';
+const CACHE = 'jam3iya-v22';
+const V = 'v22';
 const ASSETS = [
   './?v=' + V,
   './index.html?v=' + V,
@@ -47,7 +47,12 @@ self.addEventListener('fetch', function (event) {
 
   event.respondWith(
     caches.open(CACHE).then(function (cache) {
-      return cache.match(cacheKey, { ignoreSearch: true }).then(function (cached) {
+      // navigation looks for the cached shell whatever the query string;
+      // assets must match exactly so a new version can never mix with an old one
+      const hit = isNavigation
+        ? cache.match(cacheKey, { ignoreSearch: true })
+        : cache.match(request);
+      return hit.then(function (cached) {
         const network = fetch(request).then(function (res) {
           if (res && res.ok && res.type === 'basic') cache.put(cacheKey, res.clone());
           return res;
