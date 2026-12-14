@@ -514,7 +514,7 @@
     $('#viewCal').hidden = true;
     $('#viewHome').hidden = false;
     applyTheme(null);
-    document.title = 'جمعية خير';
+    document.title = 'جمعية الخير';
     renderList();
     renderGarden();
     renderBanner();
@@ -527,7 +527,7 @@
     $('#viewCal').hidden = true;
     $('#viewDetail').hidden = false;
     applyTheme(g.color);
-    document.title = g.name + ' — جمعية خير';
+    document.title = g.name + ' — جمعية الخير';
     renderDetail(g);
     window.scrollTo(0, 0);
   }
@@ -538,7 +538,7 @@
     $('#viewDetail').hidden = true;
     $('#viewCal').hidden = false;
     applyTheme(null);
-    document.title = 'التقويم — جمعية خير';
+    document.title = 'التقويم — جمعية الخير';
     if (!calInit) {
       const n = new Date();
       calY = n.getFullYear();
@@ -733,7 +733,7 @@
     try { prev = JSON.parse(localStorage.getItem(key) || '{}'); } catch (e) {}
     if (prev.sig === sig && prev.date === todayISO()) return;
     try {
-      new Notification('جمعية خير — تذكير سداد', {
+      new Notification('جمعية الخير — تذكير سداد', {
         body: list.slice(0, 3).map(function (x) { return x.g.name + ': ' + fmt(x.amount); }).join(' • '),
         tag: 'jam3iya-due',
         icon: 'icons/icon-192.png'
@@ -2340,7 +2340,7 @@
     const type = rec.type === 'pattern' ? 'pattern' : 'pin';
     openLockUI({
       type: type,
-      title: 'جمعية خير مقفولة',
+      title: 'جمعية الخير مقفولة',
       sub: type === 'pattern' ? 'ارسم النمط بتاعك عشان تفتح.' : 'اكتب الـ PIN بتاعك عشان تفتح.',
       cancellable: false,
       forgot: true,
@@ -2822,7 +2822,7 @@
     $('#viewMgr').hidden = true;
     $('#viewRole').hidden = false;
     applyTheme(null);
-    document.title = 'جمعية خير';
+    document.title = 'جمعية الخير';
     window.scrollTo(0, 0);
   }
 
@@ -2876,7 +2876,7 @@
     $('#viewRole').hidden = true;
     $('#viewMgrHome').hidden = false;
     applyTheme(null);
-    document.title = 'جمعية خير';
+    document.title = 'جمعية الخير';
     renderMgrHome();
     window.scrollTo(0, 0);
   }
@@ -2893,7 +2893,7 @@
     $('#viewRole').hidden = true;
     $('#viewMgr').hidden = false;
     applyTheme(g.color);
-    document.title = g.name + ' — جمعية خير';
+    document.title = g.name + ' — جمعية الخير';
     if (mgrMonthFor !== g.id || mgrMonth < 1 || mgrMonth > rosterMonths(g)) {
       mgrMonth = Math.max(1, currentTurnIndex(g) || 1);
       mgrMonthFor = g.id;
