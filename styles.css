@@ -1,3 +1,13 @@
+/* ---------- self-hosted Arabic faces (offline-safe) ---------- */
+@font-face{
+  font-family:'Amiri Quran';font-style:normal;font-weight:400;font-display:swap;
+  src:url(fonts/amiri-quran-arabic.woff2) format('woff2');
+}
+@font-face{
+  font-family:'Amiri';font-style:normal;font-weight:400;font-display:swap;
+  src:url(fonts/amiri-arabic.woff2) format('woff2');
+}
+
 :root{
   --accent:#0e7c66;
   --accent-dark:#0a5f4f;
@@ -908,9 +918,9 @@ a.btn.wide{display:flex}
   margin:2px 0 16px;padding:12px 12px 13px;border-radius:14px;
   background:var(--card-2);border:1px solid var(--line);text-align:center;
 }
-.creator-dua p{margin:0;font-size:12.5px;line-height:1.95;color:var(--muted)}
+.creator-dua p{margin:0;font-family:'Amiri',serif;font-size:15.5px;line-height:2.05;color:var(--muted)}
 .creator-dua .dua-ask{margin-top:4px;font-size:13px;font-weight:700;color:var(--accent-dark)}
-.credit-dua{margin-top:8px;line-height:1.95}
+.credit-dua{margin-top:8px;font-family:'Amiri',serif;font-size:15px;line-height:2.05}
 .credit-ask{font-weight:700;color:var(--accent-dark)}
 
 /* ---------- blessing card on the payout turn ---------- */
@@ -920,4 +930,6 @@ a.btn.wide{display:flex}
   display:flex;flex-direction:column;gap:5px;text-align:center;
 }
 .dua-card-k{font-size:12px;font-weight:700;color:var(--accent-dark)}
-.dua-card-text{margin:0;font-size:13.5px;line-height:1.95;color:var(--text)}
+.dua-card-text{margin:0;font-family:'Amiri',serif;font-size:16px;line-height:2.05;color:var(--text)}
+.verse{font-family:'Amiri Quran','Amiri',serif;font-size:21px;line-height:2.3;margin:2px 0 0;color:var(--text)}
+.verse-ref{font-family:'Amiri',serif;font-size:12.5px;color:var(--muted);margin-top:-2px}

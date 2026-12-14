@@ -2893,6 +2893,8 @@
   function blessingCardHTML() {
     return '<div class="dua-card">' +
       '<span class="dua-card-k">فضل من الله</span>' +
+      '<p class="verse">وَإِذْ تَأَذَّنَ رَبُّكُمْ لَئِن شَكَرْتُمْ لَأَزِيدَنَّكُمْ</p>' +
+      '<span class="verse-ref">إبراهيم ٧</span>' +
       '<p class="dua-card-text">الحمد لله الذي وفّقك لهذه الجمعية، والفضل كله من الله وحده، مش شطارة منك. فاشكر الله على نعمته، واصرف المال في شيء نافع لك ولأهلك.</p>' +
       '</div>';
   }
