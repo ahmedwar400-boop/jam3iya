@@ -2930,6 +2930,80 @@
 
   /* ---------- the manager sheet ---------- */
 
+  /* ---------- the manager sheet: members / total / installment ---------- */
+
+  // three linked fields; the two the manager touched last drive the third
+  const CALC_IDS = { count: '#mCount', total: '#mTotal', amount: '#mAmount' };
+  const CALC_FIELDS = ['count', 'total', 'amount'];
+  let mgrCalcOrder = ['count', 'amount'];
+
+  function calcNum(sel) {
+    const el = $(sel);
+    const raw = el ? String(el.value).trim() : '';
+    if (!raw) return null;
+    const n = Number(raw);
+    return isFinite(n) ? n : null;
+  }
+
+  function calcSet(sel, val) {
+    const el = $(sel);
+    if (el) el.value = String(val);
+  }
+
+  function mgrCalcDerive() {
+    if (!draftMgr) return;
+    const count = calcNum(CALC_IDS.count);
+    const total = calcNum(CALC_IDS.total);
+    const amount = calcNum(CALC_IDS.amount);
+    const derived = CALC_FIELDS.filter(function (f) { return mgrCalcOrder.indexOf(f) === -1; })[0];
+    let note = 'حدد أي خانتين من التلاتة، والتالتة بتتحسب لوحدها.';
+
+    if (derived === 'total' && count >= 1 && amount > 0) {
+      const t = r2(count * amount);
+      if (total !== t) calcSet(CALC_IDS.total, t);
+      note = fmt(count) + ' فرد × ' + fmt(amount) + ' = ' + fmt(t) + ' · ده المبلغ اللي بيقبضه كل مشترك.';
+    } else if (derived === 'amount' && count >= 1 && total > 0) {
+      const a = r2(total / count);
+      if (amount !== a) calcSet(CALC_IDS.amount, a);
+      note = fmt(total) + ' ÷ ' + fmt(count) + ' فرد = ' + fmt(a) + ' · ده القسط الشهري.';
+    } else if (derived === 'count' && amount > 0 && total > 0) {
+      const exact = total / amount;
+      const c = Math.min(MAX_MONTHS, Math.max(1, Math.round(exact)));
+      if (count !== c) calcSet(CALC_IDS.count, c);
+      note = fmt(total) + ' ÷ ' + fmt(amount) + ' = ' + (Math.abs(exact - c) < 0.005 ? '' : '≈ ') + fmt(c) + ' فرد.';
+    }
+
+    const el = $('#mCalcNote');
+    if (el) el.textContent = note;
+  }
+
+  // the member list follows the number of members, in payout order
+  function mgrCalcSyncRows() {
+    if (!draftMgr) return;
+    const n = calcNum(CALC_IDS.count);
+    if (n === null || n < 2) return;
+    const target = Math.min(MAX_MONTHS, Math.floor(n));
+    const list = draftMgr.members;
+    if (list.length === target) return;
+    if ($('#mMembers').querySelectorAll('.mm-row').length) captureMgrMembers();
+    let dropped = 0;
+    while (list.length > target) {
+      const m = list.pop();
+      if (m && m.name && m.name.trim()) dropped++;
+    }
+    while (list.length < target) list.push({ id: uid(), name: '', phone: '' });
+    renderMgrMembersEditor();
+    if (dropped) toast('اتشال ' + dropped + ' من آخر القايمة، العدد بقى ' + target);
+  }
+
+  function mgrCalcTouch(field) {
+    mgrCalcOrder = mgrCalcOrder.filter(function (x) { return x !== field; });
+    mgrCalcOrder.push(field);
+    while (mgrCalcOrder.length > 2) mgrCalcOrder.shift();
+    mgrCalcDerive();
+    mgrCalcSyncRows();
+  }
+
   function openMgrSheet(id) {
     const g = id ? getRoster(id) : null;
     draftMgr = {
@@ -2944,9 +3018,11 @@
     };
     $('#mgrSheetTitle').textContent = g ? 'تعديل الجمعية' : 'جمعية جديدة (مدير)';
     $('#mName').value = draftMgr.name;
+    $('#mTotal').value = '';
     $('#mAmount').value = draftMgr.amount === 0 ? '' : (draftMgr.amount || '');
     $('#mStart').value = draftMgr.start;
     $('#mNote').value = draftMgr.note;
+    mgrCalcOrder = ['count', 'amount'];
     $('#mDeleteBtn').hidden = !g;
     $('#mgrError').hidden = true;
     buildMgrColors();
@@ -3021,6 +3097,12 @@
         '</div>';
     }).join('');
     $('#mCount2').textContent = list.length + ' مشترك · ' + list.length + ' شهر';
+    if ($('#mCount') && String($('#mCount').value) !== String(list.length)) $('#mCount').value = list.length;
+    // a changed member list counts as touching the number of members
+    mgrCalcOrder = mgrCalcOrder.filter(function (x) { return x !== 'count'; });
+    mgrCalcOrder.push('count');
+    while (mgrCalcOrder.length > 2) mgrCalcOrder.shift();
+    mgrCalcDerive();
   }
 
   function mgrMemberMove(from, to) {
@@ -3034,6 +3116,7 @@
 
   function submitMgrForm() {
     captureMgrMembers();
+    mgrCalcDerive();
     const name = $('#mName').value.trim();
     const amount = Number($('#mAmount').value);
     const start = $('#mStart').value;
@@ -3047,7 +3130,7 @@
       $('#mgrSheet').scrollTop = $('#mgrSheet').scrollHeight;
     };
     if (!name) return err('اكتب اسم الجمعية.');
-    if (!(amount > 0)) return err('اكتب القسط الشهري لكل مشترك.');
+    if (!(amount > 0)) return err('اكتب القسط الشهري، أو المبلغ النهائي وعدد الأفراد.');
     if (!isISO(start)) return err('اختار تاريخ أول شهر.');
     if (members.length < 2) return err('لازم مشتركين على الأقل اتنين، وكل واحد له اسم.');
 
@@ -3236,6 +3319,12 @@
       renderMgrMembersEditor();
       const names = $('#mMembers').querySelectorAll('.mm-name');
       if (names.length) names[names.length - 1].focus();
+    });
+    [CALC_IDS.count, CALC_IDS.total, CALC_IDS.amount].forEach(function (sel) {
+      $(sel).addEventListener('input', function () {
+        const field = sel === CALC_IDS.count ? 'count' : (sel === CALC_IDS.total ? 'total' : 'amount');
+        mgrCalcTouch(field);
+      });
     });
     $('#mMembers').addEventListener('click', function (e) {
       const up = e.target.closest('[data-mup]');
