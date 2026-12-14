@@ -2487,6 +2487,29 @@
     toast('اتشال القفل. بياناتك زي ما هي.');
   }
 
+  let wipeArm = 0;
+  function wipeAllData() {
+    const btn = $('#wipeAll');
+    if (Date.now() - wipeArm > 6000) {
+      wipeArm = Date.now();
+      btn.textContent = 'متأكد؟ اضغط تاني للمسح';
+      setTimeout(function () {
+        if (Date.now() - wipeArm >= 5900) { wipeArm = 0; btn.textContent = 'مسح كل البيانات'; }
+      }, 6000);
+      return;
+    }
+    wipeArm = 0;
+    try {
+      localStorage.removeItem(STORE_KEY);
+      localStorage.removeItem(ROW_KEY);
+      localStorage.removeItem(LOCK_KEY);
+      localStorage.removeItem(GUARD_KEY);
+      localStorage.removeItem(PIN_KEY);
+    } catch (e) {}
+    state = { groups: [], roster: [], role: '' };
+    location.reload();
+  }
+
   /* ================= مدير الجمعية ================= */
 
   let mgrTab = 'turn';
@@ -3673,6 +3696,7 @@
       $('#lockCard').hidden = false;
     });
     $('#resetLock').addEventListener('click', resetLockFromForgot);
+    $('#wipeAll').addEventListener('click', wipeAllData);
     $('#lockCancel').addEventListener('click', function () {
       if (lockState.onCancel) {
         const cb = lockState.onCancel;
