@@ -281,6 +281,7 @@
       state.roster = roster.map(normalizeRoster);
       state.role = data && (data.role === 'manager' || data.role === 'member') ? data.role : '';
     } catch (e) {
+      try { localStorage.setItem('jam3iya.debug', String(e && e.stack || e)); } catch (e2) {}
       state.groups = [];
       state.roster = [];
       state.role = '';
