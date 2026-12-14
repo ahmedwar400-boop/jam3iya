@@ -155,7 +155,10 @@
   function mixHex(a, b, t) {
     const A = hexToRgb(a), B = hexToRgb(b);
     const f = function (x, y) { return Math.round(x + (y - x) * t); };
-    const to2 = function (v) { return String(v).padStart(2, '0'); };
+    const to2 = function (v) {
+      const n = Math.max(0, Math.min(255, Math.round(v)));
+      return n.toString(16).padStart(2, '0');
+    };
     return '#' + to2(f(A.r, B.r)) + to2(f(A.g, B.g)) + to2(f(A.b, B.b));
   }
 
