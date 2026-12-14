@@ -2935,7 +2935,7 @@
   // three linked fields; the two the manager touched last drive the third
   const CALC_IDS = { count: '#mCount', total: '#mTotal', amount: '#mAmount' };
   const CALC_FIELDS = ['count', 'total', 'amount'];
-  let mgrCalcOrder = ['count', 'amount'];
+  let mgrCalcOrder = ['total', 'amount'];
 
   function calcNum(sel) {
     const el = $(sel);
@@ -2956,7 +2956,7 @@
     const total = calcNum(CALC_IDS.total);
     const amount = calcNum(CALC_IDS.amount);
     const derived = CALC_FIELDS.filter(function (f) { return mgrCalcOrder.indexOf(f) === -1; })[0];
-    let note = 'حدد أي خانتين من التلاتة، والتالتة بتتحسب لوحدها.';
+    let note = 'المبلغ النهائي ÷ القسط = عدد الأفراد. غيّر أي اتنين والتالتة بتتحسب لوحدها.';
 
     if (derived === 'total' && count >= 1 && amount > 0) {
       const t = r2(count * amount);
@@ -2968,9 +2968,20 @@
       note = fmt(total) + ' ÷ ' + fmt(count) + ' فرد = ' + fmt(a) + ' · ده القسط الشهري.';
     } else if (derived === 'count' && amount > 0 && total > 0) {
       const exact = total / amount;
-      const c = Math.min(MAX_MONTHS, Math.max(1, Math.round(exact)));
-      if (count !== c) calcSet(CALC_IDS.count, c);
-      note = fmt(total) + ' ÷ ' + fmt(amount) + ' = ' + (Math.abs(exact - c) < 0.005 ? '' : '≈ ') + fmt(c) + ' فرد.';
+      const lo = Math.floor(exact + 1e-9);
+      const hi = Math.ceil(exact - 1e-9);
+      if (lo === hi) {
+        const c = Math.min(MAX_MONTHS, Math.max(1, lo));
+        if (count !== c) calcSet(CALC_IDS.count, c);
+        note = fmt(total) + ' ÷ ' + fmt(amount) + ' = ' + fmt(c) + ' فرد.';
+      } else {
+        // the division does not come out whole: say so and pick the closer one
+        const pick = Math.abs(total - lo * amount) <= Math.abs(hi * amount - total) ? lo : hi;
+        const c = Math.min(MAX_MONTHS, Math.max(1, pick));
+        if (count !== c) calcSet(CALC_IDS.count, c);
+        note = fmt(total) + ' ÷ ' + fmt(amount) + ' = ' + fmt(exact) +
+          ' · يعني ' + lo + ' مشترك (' + fmt(r2(lo * amount)) + ') أو ' + hi + ' (' + fmt(r2(hi * amount)) + ')، أقربهم ' + c + '.';
+      }
     }
 
     const el = $('#mCalcNote');
@@ -3005,6 +3016,14 @@
     mgrCalcSyncRows();
   }
 
+  // adding or removing a member row counts as touching the number of members
+  function mgrCalcCountTouched() {
+    mgrCalcOrder = mgrCalcOrder.filter(function (x) { return x !== 'count'; });
+    mgrCalcOrder.push('count');
+    while (mgrCalcOrder.length > 2) mgrCalcOrder.shift();
+    mgrCalcDerive();
+  }
+
   function openMgrSheet(id) {
     const g = id ? getRoster(id) : null;
     draftMgr = {
@@ -3019,11 +3038,12 @@
     };
     $('#mgrSheetTitle').textContent = g ? 'تعديل الجمعية' : 'جمعية جديدة (مدير)';
     $('#mName').value = draftMgr.name;
-    $('#mTotal').value = '';
     $('#mAmount').value = draftMgr.amount === 0 ? '' : (draftMgr.amount || '');
+    $('#mTotal').value = (draftMgr.amount > 0 && draftMgr.members.length)
+      ? r2(draftMgr.amount * draftMgr.members.length) : '';
     $('#mStart').value = draftMgr.start;
     $('#mNote').value = draftMgr.note;
-    mgrCalcOrder = ['count', 'amount'];
+    mgrCalcOrder = ['total', 'amount'];
     $('#mDeleteBtn').hidden = !g;
     $('#mgrError').hidden = true;
     buildMgrColors();
@@ -3099,11 +3119,6 @@
     }).join('');
     $('#mCount2').textContent = list.length + ' مشترك · ' + list.length + ' شهر';
     if ($('#mCount') && String($('#mCount').value) !== String(list.length)) $('#mCount').value = list.length;
-    // a changed member list counts as touching the number of members
-    mgrCalcOrder = mgrCalcOrder.filter(function (x) { return x !== 'count'; });
-    mgrCalcOrder.push('count');
-    while (mgrCalcOrder.length > 2) mgrCalcOrder.shift();
-    mgrCalcDerive();
   }
 
   function mgrMemberMove(from, to) {
@@ -3320,6 +3335,7 @@
       captureMgrMembers();
       draftMgr.members.push({ id: uid(), name: '', phone: '' });
       renderMgrMembersEditor();
+      mgrCalcCountTouched();
       const names = $('#mMembers').querySelectorAll('.mm-name');
       if (names.length) names[names.length - 1].focus();
     });
@@ -3340,6 +3356,7 @@
         draftMgr.members.splice(Number(del.getAttribute('data-mdel')), 1);
         if (!draftMgr.members.length) draftMgr.members.push({ id: uid(), name: '', phone: '' });
         renderMgrMembersEditor();
+        mgrCalcCountTouched();
       }
     });
 

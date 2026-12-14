@@ -25,7 +25,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="جمعية خير">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="stylesheet" href="styles.css?v=27">
+<link rel="stylesheet" href="styles.css?v=28">
 </head>
 <body>
 
@@ -478,16 +478,16 @@
       <span>حساب الجمعية</span>
       <div class="calc-grid">
         <label class="calc-cell">
-          <span>عدد الأفراد</span>
-          <input id="mCount" type="number" inputmode="numeric" min="2" max="240" step="1" placeholder="10" aria-label="عدد الأفراد">
-        </label>
-        <label class="calc-cell">
           <span>المبلغ النهائي</span>
           <input id="mTotal" type="number" inputmode="decimal" min="0" step="any" placeholder="10000" aria-label="المبلغ النهائي">
         </label>
         <label class="calc-cell">
           <span>القسط الشهري</span>
           <input id="mAmount" type="number" inputmode="decimal" min="0" step="any" placeholder="1000" aria-label="قيمة القسط الشهري">
+        </label>
+        <label class="calc-cell">
+          <span>عدد الأفراد</span>
+          <input id="mCount" type="number" inputmode="numeric" min="2" max="240" step="1" placeholder="10" aria-label="عدد الأفراد">
         </label>
       </div>
       <p class="calc-note" id="mCalcNote" aria-live="polite"></p>
@@ -528,6 +528,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script src="app.js?v=27"></script>
+<script src="app.js?v=28"></script>
 </body>
 </html>
