@@ -2746,6 +2746,7 @@
   /* ---------- manager detail ---------- */
 
   function showMgrDetail(g) {
+    if (currentId !== g.id) mgrDeleteAsk = false;
     currentId = g.id;
     $('#viewHome').hidden = true;
     $('#viewDetail').hidden = true;
@@ -2795,9 +2796,20 @@
 
     if (g.note) html += '<div class="note">' + esc(g.note) + '</div>';
 
+    if (mgrDeleteAsk) {
+      html += '<div class="confirm-box" id="mgrDeleteConfirm" role="alertdialog" aria-label="تأكيد حذف الجمعية">' +
+          '<p class="confirm-text">هتتشال جمعية «' + esc(g.name) + '» و' + n + ' مشترك وكل سجلات الدفع بتاعتها. مفيش رجوع بعد كده.</p>' +
+          '<div class="tools-row">' +
+            '<button type="button" class="btn danger" id="mgrDeleteYes">أيوه، احذف الجمعية</button>' +
+            '<button type="button" class="btn ghost" id="mgrDeleteNo">إلغاء</button>' +
+          '</div>' +
+        '</div>';
+    }
+
     html += '<div class="tools-row" style="margin-top:18px">' +
         '<button type="button" class="btn soft" id="mgrEditFromBody">تعديل الجمعية والمشتركين</button>' +
         '<button type="button" class="btn soft" id="mgrCsvOne">تصدير CSV</button>' +
+        '<button type="button" class="btn danger" id="mgrDeleteFromBody">حذف الجمعية</button>' +
       '</div>';
 
     $('#mgrBody').innerHTML = html;
@@ -2963,6 +2975,8 @@
   /* ---------- the manager sheet: members / total / installment ---------- */
 
   // three linked fields; the two the manager touched last drive the third
+  let mgrDeleteAsk = false;
+  let mDeleteArm = 0;
   const CALC_IDS = { count: '#mCount', total: '#mTotal', amount: '#mAmount' };
   const CALC_FIELDS = ['count', 'total', 'amount'];
   let mgrCalcOrder = ['total', 'amount'];
@@ -3240,17 +3254,22 @@
     toast((idx >= 0 ? 'اتحفظت التعديلات' : 'اتعملت الجمعية') + (tempNames ? ' · ' + tempNames + ' اسم مؤقت تقدر تغيّره' : ''));
   }
 
-  function deleteMgr() {
-    if (!draftMgr || !draftMgr.id) return;
-    const g = getRoster(draftMgr.id);
-    if (!g) return;
-    if (!confirm('هتتشال جمعية "' + g.name + '" وكل بيانات دفعها. نكمل؟')) return;
+  // deletion always goes through a second, explicit tap; no native dialog
+  function removeRoster(g) {
+    if (!g) return false;
     state.roster = state.roster.filter(function (x) { return x.id !== g.id; });
     saveNow();
-    closeMgrSheet();
+    mgrDeleteAsk = false;
+    if (draftMgr) closeMgrSheet();
     location.hash = '#/';
     render();
-    toast('اتشالت الجمعية');
+    toast('اتشالت جمعية «' + g.name + '»');
+    return true;
+  }
+
+  function deleteMgr() {
+    if (!draftMgr || !draftMgr.id) return;
+    removeRoster(getRoster(draftMgr.id));
   }
 
   /* ---------- manager CSV ---------- */
@@ -3341,8 +3360,17 @@
       toast('اتعلم الكل مدفوع');
       return;
     }
-    if (e.target.closest('#mgrEditFromBody')) { openMgrSheet(g.id); return; }
+    if (e.target.closest('#mgrEditFromBody')) { mgrDeleteAsk = false; openMgrSheet(g.id); return; }
     if (e.target.closest('#mgrCsvOne')) { exportRosterCSV(g, 'jam3iya-manager'); return; }
+    if (e.target.closest('#mgrDeleteFromBody')) {
+      mgrDeleteAsk = true;
+      renderMgrDetail(g);
+      const box = $('#mgrDeleteConfirm');
+      if (box && box.scrollIntoView) box.scrollIntoView({ block: 'center' });
+      return;
+    }
+    if (e.target.closest('#mgrDeleteNo')) { mgrDeleteAsk = false; renderMgrDetail(g); return; }
+    if (e.target.closest('#mgrDeleteYes')) { removeRoster(g); return; }
   }
 
   function onMgrBodyChange(e) {
@@ -3393,7 +3421,20 @@
     $('#mgrCancelBtn').addEventListener('click', closeMgrSheet);
     $('#mgrSheetBackdrop').addEventListener('click', closeMgrSheet);
     $('#mgrForm').addEventListener('submit', function (e) { e.preventDefault(); submitMgrForm(); });
-    $('#mDeleteBtn').addEventListener('click', deleteMgr);
+    $('#mDeleteBtn').addEventListener('click', function () {
+      if (!draftMgr || !draftMgr.id) return;
+      if (Date.now() - mDeleteArm > 5000) {
+        mDeleteArm = Date.now();
+        this.textContent = 'متأكد؟ اضغط تاني للحذف';
+        const btn = this;
+        setTimeout(function () {
+          if (Date.now() - mDeleteArm >= 4900) { mDeleteArm = 0; btn.textContent = 'حذف'; }
+        }, 5000);
+        return;
+      }
+      mDeleteArm = 0;
+      deleteMgr();
+    });
     $('#mAddMember').addEventListener('click', function () {
       captureMgrMembers();
       draftMgr.members.push({ id: uid(), name: '', phone: '' });
