@@ -375,7 +375,6 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:.6}
 .gold-stage{margin:0 auto;max-width:262px}
 .gold-svg{display:block;width:100%;height:auto}
 .gold-mold{fill:none;stroke:var(--line);stroke-width:2.6;stroke-dasharray:7 6;stroke-linecap:round}
-.bar-fill{transition:transform .8s cubic-bezier(.22,.9,.24,1)}
 .hand-shape rect,.hand-shape ellipse{fill:var(--hand,#c98d5b)}
 .hand-shape{animation:handFloat 5.5s ease-in-out infinite}
 @keyframes handFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
@@ -388,13 +387,6 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:.6}
 }
 .gold-stage.drop .gold-ripple{animation:ripple .75s ease-out .55s}
 @keyframes ripple{0%{opacity:.65;transform:scale(.35)}100%{opacity:0;transform:scale(2.8)}}
-.gold-card.full .bar-gleam{animation:gleam 3s ease-in-out infinite}
-@keyframes gleam{
-  0%{transform:translateX(0);opacity:0}
-  15%{opacity:.45}
-  65%{transform:translateX(470px);opacity:0}
-  100%{transform:translateX(470px);opacity:0}
-}
 .gold-card.full .gold-mold{stroke:rgba(169,121,18,.45)}
 .gold-card.levelup{animation:cardGlow 1.3s ease}
 @keyframes cardGlow{
@@ -680,6 +672,9 @@ html.locked body{overflow:hidden}
 .gold-card.wilt-1 .plant-svg{filter:saturate(.72)}
 .gold-card.wilt-2 .plant-svg{filter:saturate(.5)}
 .gold-card.wilt-3 .plant-svg{filter:saturate(.3) brightness(.97)}
+.gold-card.v-gold.wilt-1 .plant-svg{filter:saturate(.94)}
+.gold-card.v-gold.wilt-2 .plant-svg{filter:saturate(.86) brightness(.99)}
+.gold-card.v-gold.wilt-3 .plant-svg{filter:saturate(.78) brightness(.98)}
 .gold-card.wilt-2 .plant-leaf{transform:scaleY(.86)}
 .gold-card.wilt-3 .plant-leaf{transform:scaleY(.72) translateY(4px)}
 .plant-leaf{transform-box:fill-box;transform-origin:100% 50%;transition:opacity .5s ease,transform .7s ease}
@@ -688,31 +683,35 @@ html.locked body{overflow:hidden}
   background:var(--warn-soft);color:var(--warn);font-size:12.5px;font-weight:700;
 }
 
-/* ---------- gold ingot progress ---------- */
-.bar-ghost{fill:#efe6cb;opacity:.75}
-.bar-edge{fill:none;stroke:#cbb37a;stroke-opacity:.75;stroke-width:1.6;stroke-linejoin:round}
-.bar-top{transition:opacity .55s ease}
-.bar-mark{font-family:inherit;font-size:15px;font-weight:800;fill:#8a6210;letter-spacing:1.5px;transition:opacity .6s ease}
-.bar-spark{transition:opacity .6s ease}
-.bar-spark circle{animation:sparkle 3.4s ease-in-out infinite}
-.bar-spark circle:nth-child(2){animation-delay:1.1s}
-.bar-spark circle:nth-child(3){animation-delay:2.2s}
+/* ---------- glass coin jar progress ---------- */
+.jar-shadow{fill:#0b1a16;opacity:.12}
+.jar-outline{fill:none;stroke:#8aa7ad;stroke-opacity:.62;stroke-width:2;stroke-linejoin:round}
+html.dark .jar-outline{stroke:#d6e5e8;stroke-opacity:.4}
+html.dark .jar-gloss{stroke-opacity:.72}
+.jar-glow{transition:opacity .7s ease}
+.jar-spark{transition:opacity .6s ease}
+.jar-spark circle{animation:sparkle 3.2s ease-in-out infinite}
+.jar-spark circle:nth-child(2){animation-delay:.9s}
+.jar-spark circle:nth-child(3){animation-delay:1.7s}
+.jar-spark circle:nth-child(4){animation-delay:2.4s}
+.jar-gleam{transform-box:view-box;animation:jarGleam 7s ease-in-out infinite}
+@keyframes jarGleam{
+  0%{transform:translateX(0);opacity:0}
+  10%{opacity:.55}
+  38%{opacity:.38}
+  56%{transform:translateX(214px);opacity:0}
+  100%{transform:translateX(214px);opacity:0}
+}
+.jar-drop{opacity:0}
+.gold-stage.drop .jar-drop{animation:jarCoinFall .95s cubic-bezier(.45,.05,.75,.55)}
+@keyframes jarCoinFall{
+  0%{opacity:0;transform:translate(150px,56px) scale(.9)}
+  14%{opacity:1;transform:translate(150px,63px) scale(1)}
+  64%{opacity:1;transform:translate(150px,150px) scale(1)}
+  100%{opacity:0;transform:translate(150px,196px) scale(.92)}
+}
 .bar-hand .hand-shape{animation:handFloat 6.5s ease-in-out infinite}
 .bar-coin{transform-box:fill-box;transform-origin:center}
-.gold-stage.drop .bar-coin{animation:coinDropBar .95s cubic-bezier(.45,.05,.75,.55)}
-@keyframes coinDropBar{
-  0%{opacity:1;transform:translate(0,0) scale(1)}
-  62%{opacity:1;transform:translate(-16px,74px) scale(1)}
-  100%{opacity:0;transform:translate(-18px,88px) scale(.9)}
-}
-.bar-gleam{transform-box:fill-box;transform-origin:center;animation:barGleam 6.5s ease-in-out infinite}
-@keyframes barGleam{
-  0%{transform:translateX(0);opacity:0}
-  10%{opacity:.5}
-  40%{opacity:.45}
-  58%{transform:translateX(252px);opacity:0}
-  100%{transform:translateX(252px);opacity:0}
-}
 .coin-glint{transform-box:fill-box;transform-origin:center;animation:coinGlint 5.2s ease-in-out infinite}
 @keyframes coinGlint{
   0%,62%{opacity:0;transform:translate(-7px,-12px) rotate(-18deg)}
@@ -725,11 +724,11 @@ html.locked body{overflow:hidden}
 #fVisual button{font-size:13px}
 
 @media (prefers-reduced-motion: reduce){
-  .plant-sway,.bar-hand .hand-shape,.bar-gleam,.coin-glint,.coin-rim,
-  .bar-spark circle,.gold-card.full .plant-spark{animation:none !important}
+  .plant-sway,.bar-hand .hand-shape,.jar-gleam,.coin-glint,.coin-rim,
+  .jar-spark circle,.gold-card.full .plant-spark{animation:none !important}
   .coin-glint{opacity:.5;transform:translate(0,0)}
-  .bar-gleam{opacity:.3;transform:translateX(78px)}
-  .plant-leaf,.plant-bud,.plant-coin,.bar-top,.bar-mark{transition:none}
+  .jar-gleam{opacity:.22;transform:translateX(120px)}
+  .plant-leaf,.plant-bud,.plant-coin,.jar-glow,.jar-spark{transition:none}
 }
 
 /* ---------- month row colours ---------- */

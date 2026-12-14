@@ -168,11 +168,13 @@
 
     if (!isHex(color)) {
       Object.keys(base).forEach(function (k) { root.style.setProperty(k, base[k]); });
+      root.classList.remove('dark');
       if (themeMeta) themeMeta.setAttribute('content', '#0e7c66');
       return;
     }
 
     const dark = relLuminance(color) < 0.36;
+    root.classList.toggle('dark', dark);
     const vars = Object.assign({}, base, dark ? DARK_THEME : {}, {
       '--bg': color,
       '--appbar-bg': rgba(color, 0.92),
@@ -490,7 +492,7 @@
       const pct = Math.round(s.pct);
       return '<button type="button" class="garden-item' + (g.id === best.id && pct > 0 ? ' lead' : '') + '" data-id="' + esc(g.id) + '">' +
         '<span class="gi-top"><span class="gi-icon">' + esc(g.icon || '•') + '</span><span class="gi-pct">' + pct + '%</span></span>' +
-        '<span class="gi-plant' + (visualOf(g) === 'gold' ? ' gi-gold' : '') + '">' + (visualOf(g) === 'gold' ? barSVG(pct) : plantSVG(pct)) + '</span>' +
+        '<span class="gi-plant' + (visualOf(g) === 'gold' ? ' gi-gold' : '') + '">' + (visualOf(g) === 'gold' ? jarSVG(pct) : plantSVG(pct)) + '</span>' +
         '<span class="gi-name">' + esc(g.name) + '</span>' +
         '<span class="gi-line" style="background:' + esc(g.color) + '"></span>' +
         '</button>';
@@ -742,7 +744,7 @@
   /* ================= progress visual: growing plant / gold ingot ================= */
 
   const MILESTONE_TEXT = ['بذرة في الأرض', 'برعم صغير', 'نبتة صغيرة', 'نمت كويس', 'قربت تثمر', 'ثمرت 🪙'];
-  const BAR_TEXT = ['السبيكة فاضية', 'بداية السبيكة', 'ربع السبيكة', 'نص السبيكة', 'قربت تكتمل', 'السبيكة كاملة'];
+  const JAR_TEXT = ['البرطمان فاضي', 'بدأنا نحوش', 'ربع البرطمان', 'نص البرطمان', 'قرب يمتلى', 'البرطمان كامل'];
 
   let lastPct = 0;
 
@@ -825,7 +827,7 @@
   }
 
   function visualOf(g) { return g && g.visual === 'gold' ? 'gold' : 'plant'; }
-  function labelsOf(visual) { return visual === 'gold' ? BAR_TEXT : MILESTONE_TEXT; }
+  function labelsOf(visual) { return visual === 'gold' ? JAR_TEXT : MILESTONE_TEXT; }
 
   /* ---------- the stem: one smooth cubic curve, drawn as a tapered shape ---------- */
 
@@ -921,18 +923,24 @@
       '</svg>';
   }
 
-  /* ---------- the gold ingot: a mold that fills up as he pays ---------- */
-
-  const BAR_FRONT = 'M86 152 L214 152 L250 238 Q252 246 244 246 L56 246 Q48 246 50 238 Z';
-  const BAR_TOP = 'M86 152 L214 152 L226 136 Q228 132 223 132 L77 132 Q72 132 74 136 Z';
-  const BAR_BOT = 246;
-  const BAR_H = 96;
+  /* ---------- the glass coin jar: coins drop in through the slot in the lid ---------- */
 
   let svgSeq = 0;
 
   const GOLD_DEFS = '<linearGradient id="goldGrad" x1="0" y1="0" x2="1" y2="1">' +
     '<stop offset="0" stop-color="#ffe9a8"/><stop offset=".45" stop-color="#eec24b"/>' +
     '<stop offset=".75" stop-color="#d9a521"/><stop offset="1" stop-color="#f3d36b"/></linearGradient>';
+
+  /* the jar: wide glass body, short neck, lid with the coin slot on top */
+  const JAR_BODY = 'M116 88 L184 88 L184 112 C206 120 234 130 234 158 L234 220 Q234 250 204 250 L96 250 Q66 250 66 220 L66 158 C66 130 94 120 116 112 Z';
+  const JAR_BASE = 248;       /* the coins rest on the bottom */
+  const JAR_FULL_TOP = 126;   /* surface of the coins when the jar is full */
+  const JAR_PILE_H = JAR_BASE - JAR_FULL_TOP;
+
+  /* how far the pile sits below its full position: all the way down at 0% */
+  function jarRise(g01) {
+    return ((1 - g01) * (JAR_PILE_H + 22)).toFixed(2);
+  }
 
   function handSVG() {
     const skin = '#f3cdad';
@@ -952,41 +960,97 @@
       '<g class="bar-coin">' + coinSVG(0, 38, 8.6) + '</g>';
   }
 
-  function barSVG(pct) {
+  /* one coin, flat on the pile */
+  function jarCoin(cx, cy, r) {
+    return '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="url(#goldGrad)" stroke="#7a5510" stroke-opacity=".42" stroke-width="1"/>' +
+      '<circle cx="' + cx + '" cy="' + cy + '" r="' + (r * 0.58).toFixed(2) + '" fill="none" stroke="#fff" stroke-opacity=".26" stroke-width="1"/>';
+  }
+
+  /* the top row of coins: what the pile looks like from above */
+  function jarSurface() {
+    let out = '';
+    for (let i = 0; i < 9; i++) {
+      const x = 74 + i * 19;
+      out += jarCoin(x, JAR_FULL_TOP, 9.2) +
+        '<ellipse cx="' + (x - 2.4) + '" cy="' + (JAR_FULL_TOP - 3.6) + '" rx="3.6" ry="1.7" fill="#fff" opacity=".42"/>';
+    }
+    return out;
+  }
+
+  function jarSVG(pct) {
     const g01 = Math.max(0, Math.min(1, (Number(pct) || 0) / 100));
-    const id = 'bar' + (++svgSeq);
-    const h = 9 + (BAR_H - 10) * g01;
-    const y = (BAR_BOT - h).toFixed(2);
-    return '<svg class="plant-svg bar-svg" viewBox="0 0 300 300" aria-hidden="true">' +
+    const id = 'jar' + (++svgSeq);
+    const full = g01 >= 1;
+    const pileTop = JAR_FULL_TOP;
+    const pileH = JAR_BASE - JAR_FULL_TOP + 12;
+    return '<svg class="plant-svg jar-svg" viewBox="0 0 300 300" aria-hidden="true">' +
         '<defs>' + GOLD_DEFS +
-          '<linearGradient id="' + id + 'g" x1="0" y1="0" x2="1" y2="0">' +
-            '<stop offset="0" stop-color="#c08d18"/><stop offset=".16" stop-color="#f0cf62"/>' +
-            '<stop offset=".4" stop-color="#ffeba9"/><stop offset=".62" stop-color="#efc74f"/>' +
-            '<stop offset=".86" stop-color="#c9931d"/><stop offset="1" stop-color="#a97c10"/>' +
+          '<linearGradient id="' + id + 'b" x1="0" y1="0" x2="1" y2="1">' +
+            '<stop offset="0" stop-color="#dff0f3" stop-opacity=".42"/>' +
+            '<stop offset=".45" stop-color="#cfe3e8" stop-opacity=".14"/>' +
+            '<stop offset="1" stop-color="#e8f5f7" stop-opacity=".3"/>' +
           '</linearGradient>' +
-          '<linearGradient id="' + id + 't" x1="0" y1="0" x2="0" y2="1">' +
-            '<stop offset="0" stop-color="#fff3c4"/><stop offset="1" stop-color="#e9be4a"/>' +
+          '<linearGradient id="' + id + 's" x1="0" y1="0" x2="0" y2="1">' +
+            '<stop offset="0" stop-color="#ffffff" stop-opacity=".2"/>' +
+            '<stop offset=".45" stop-color="#ffffff" stop-opacity=".02"/>' +
+            '<stop offset="1" stop-color="#ffffff" stop-opacity=".16"/>' +
           '</linearGradient>' +
-          '<clipPath id="' + id + 'c"><path d="' + BAR_FRONT + '"/></clipPath>' +
+          '<linearGradient id="' + id + 'e" x1="0" y1="0" x2="1" y2="0">' +
+            '<stop offset="0" stop-color="#0b1a16" stop-opacity=".22"/>' +
+            '<stop offset=".16" stop-color="#0b1a16" stop-opacity="0"/>' +
+            '<stop offset=".84" stop-color="#0b1a16" stop-opacity="0"/>' +
+            '<stop offset="1" stop-color="#0b1a16" stop-opacity=".22"/>' +
+          '</linearGradient>' +
+          '<linearGradient id="' + id + 'l" x1="0" y1="0" x2="0" y2="1">' +
+            '<stop offset="0" stop-color="#fbfefe"/><stop offset=".6" stop-color="#ccd9dc"/><stop offset="1" stop-color="#eef4f5"/>' +
+          '</linearGradient>' +
+          '<linearGradient id="' + id + 't" x1="0" y1="0" x2="1" y2="0">' +
+            '<stop offset="0" stop-color="#e3ecee"/><stop offset=".45" stop-color="#fdfefe"/><stop offset="1" stop-color="#dbe6e8"/>' +
+          '</linearGradient>' +
+          '<pattern id="' + id + 'c" patternUnits="userSpaceOnUse" width="34" height="16.6">' +
+            jarCoin(8.5, 8.3, 8.4) + jarCoin(25.5, 8.3, 8.4) +
+          '</pattern>' +
+          '<clipPath id="' + id + 'k"><path d="' + JAR_BODY + '"/></clipPath>' +
         '</defs>' +
-        '<ellipse cx="150" cy="258" rx="88" ry="8" fill="#c9d3ce" opacity=".35"/>' +
-        '<path class="bar-ghost" d="' + BAR_TOP + '"/>' +
-        '<path class="bar-ghost" d="' + BAR_FRONT + '"/>' +
-        '<g clip-path="url(#' + id + 'c)">' +
-          '<rect class="bar-fill" data-bar-fill x="52" y="' + y + '" width="196" height="' + h.toFixed(2) + '" fill="url(#' + id + 'g)"/>' +
-          '<rect class="bar-gloss" x="122" y="118" width="10" height="140" fill="#fff" opacity=".2"/>' +
-          '<rect class="bar-lip" data-bar-lip x="46" y="' + (BAR_BOT - h).toFixed(2) + '" width="212" height="7" fill="#fff8d6" opacity=".8"/>' +
-          '<g class="bar-gleam"><rect x="-26" y="118" width="30" height="140" fill="#fff" opacity=".5"/></g>' +
+        '<ellipse class="jar-shadow" cx="150" cy="258" rx="88" ry="7"/>' +
+        '<g class="jar-glow" style="opacity:' + (full ? 1 : 0) + '">' +
+          '<ellipse cx="150" cy="180" rx="104" ry="94" fill="url(#goldGrad)" opacity=".16"/>' +
         '</g>' +
-        '<path class="bar-edge" d="' + BAR_FRONT + '"/>' +
-        '<path class="bar-edge" d="' + BAR_TOP + '"/>' +
-        '<path class="bar-top" data-bar-top d="' + BAR_TOP + '" fill="url(#' + id + 't)" style="opacity:' + (g01 >= 1 ? 1 : 0) + '"/>' +
-        '<text class="bar-mark" x="150" y="212" text-anchor="middle" style="opacity:' + (g01 >= 1 ? .55 : 0) + '">999.9</text>' +
-        '<g class="bar-hand" transform="translate(252 92) rotate(16)">' + handSVG() + '</g>' +
-        '<g class="bar-spark" style="opacity:' + (g01 >= 1 ? 1 : 0) + '">' +
-          '<circle cx="76" cy="128" r="4" fill="#eec24b"/>' +
-          '<circle cx="224" cy="112" r="3" fill="#f6d873"/>' +
-          '<circle cx="40" cy="186" r="2.8" fill="#eec24b"/>' +
+        /* the glass behind the coins */
+        '<path d="' + JAR_BODY + '" fill="url(#' + id + 'b)"/>' +
+        /* the coins, rising from the bottom of the jar */
+        '<g clip-path="url(#' + id + 'k)">' +
+          '<g class="jar-pile" data-jar-pile transform="translate(0 ' + jarRise(g01) + ')">' +
+            '<rect x="56" y="' + pileTop + '" width="188" height="' + pileH + '" fill="url(#' + id + 'c)"/>' +
+            jarSurface() +
+            '<rect x="56" y="' + pileTop + '" width="188" height="' + pileH + '" fill="#2a1c00" opacity=".07"/>' +
+          '</g>' +
+        '</g>' +
+        /* the coin on its way in, seen through the glass */
+        '<g class="jar-drop" transform="translate(150 62)">' + coinSVG(0, 0, 8.4) + '</g>' +
+        /* the glass itself: sheen, edge shade, edge light, moving gleam */
+        '<g clip-path="url(#' + id + 'k)">' +
+          '<rect x="56" y="40" width="188" height="230" fill="url(#' + id + 's)"/>' +
+          '<rect x="56" y="40" width="188" height="230" fill="url(#' + id + 'e)"/>' +
+          '<path class="jar-gloss" d="M92 146 C83 178 83 214 93 244" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="8" stroke-linecap="round"/>' +
+          '<path d="M216 152 C224 178 224 208 215 240" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="5" stroke-linecap="round"/>' +
+          '<g class="jar-gleam"><rect x="-34" y="50" width="26" height="210" fill="#fff" opacity=".28"/></g>' +
+        '</g>' +
+        '<path class="jar-outline" d="' + JAR_BODY + '"/>' +
+        '<path d="M116 112 C136 119 164 119 184 112" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="1.6"/>' +
+        /* the lid, with the slot the coins go through */
+        '<ellipse cx="150" cy="66" rx="44" ry="8" fill="url(#' + id + 't)" stroke="#9fb3b8" stroke-opacity=".45" stroke-width="1"/>' +
+        '<path d="M106 66 L194 66 L194 78 Q194 86 186 86 L114 86 Q106 86 106 78 Z" fill="url(#' + id + 'l)" stroke="#9fb3b8" stroke-opacity=".55" stroke-width="1.2" stroke-linejoin="round"/>' +
+        '<path d="M107 78 L193 78" stroke="#fff" stroke-opacity=".42" stroke-width="1.2"/>' +
+        '<ellipse cx="150" cy="66" rx="16" ry="3.2" fill="#15211e" opacity=".9"/>' +
+        '<ellipse cx="150" cy="65.2" rx="16" ry="2.6" fill="none" stroke="#fff" stroke-opacity=".38" stroke-width="1"/>' +
+        /* the hand dropping a coin into the slot */
+        '<g class="bar-hand" transform="translate(188 55) rotate(96) scale(.9)">' + handSVG() + '</g>' +
+        '<g class="jar-spark" style="opacity:' + (full ? 1 : 0) + '">' +
+          '<circle cx="62" cy="136" r="4" fill="#eec24b"/>' +
+          '<circle cx="240" cy="160" r="3.2" fill="#f6d873"/>' +
+          '<circle cx="56" cy="204" r="2.8" fill="#eec24b"/>' +
+          '<circle cx="244" cy="222" r="2.6" fill="#f6d873"/>' +
         '</g>' +
       '</svg>';
   }
@@ -1000,35 +1064,27 @@
     const wilt = wiltLevel(overdueDays(g));
     return '<section class="gold-card v-' + visual + (pct >= 100 ? ' full' : '') + (wilt ? ' wilt wilt-' + wilt : '') + '" id="goldCard" data-pct="' + pct + '" data-visual="' + visual + '">' +
         '<div class="gold-head">' +
-          '<span class="gold-label">' + (visual === 'gold' ? 'سبيكتك بتكبر مع كل قسط' : 'نبتتك بتكبر مع كل قسط') + '</span>' +
+          '<span class="gold-label">' + (visual === 'gold' ? 'برطمانك بيمتلى مع كل قسط' : 'نبتتك بتكبر مع كل قسط') + '</span>' +
           '<b class="gold-pct" data-gold-pct>' + pct + '%</b>' +
         '</div>' +
-        '<div class="gold-stage" id="goldStage">' + (visual === 'gold' ? barSVG(pct) : plantSVG(pct)) + '</div>' +
+        '<div class="gold-stage" id="goldStage">' + (visual === 'gold' ? jarSVG(pct) : plantSVG(pct)) + '</div>' +
         '<div class="gold-foot">' +
           '<span data-gold-paid>' + esc(fmt(s.paid)) + ' من ' + esc(fmt(s.total)) + '</span>' +
           '<span class="gold-badge" data-gold-badge>' + esc(stage) + '</span>' +
         '</div>' +
-        (wilt ? '<p class="gold-wilt">' + (visual === 'gold' ? 'السبيكة مستنية قسطها' : 'النبتة عايزة قسطها') + '</p>' : '') +
+        (wilt ? '<p class="gold-wilt">' + (visual === 'gold' ? 'البرطمان مستني قسطه' : 'النبتة عايزة قسطها') + '</p>' : '') +
       '</section>';
   }
 
   function paintCard(card, pct) {
     const g01 = Math.max(0, Math.min(1, (Number(pct) || 0) / 100));
     if (card.getAttribute('data-visual') === 'gold') {
-      const fill = $('[data-bar-fill]', card);
-      const lip = $('[data-bar-lip]', card);
-      const h = 9 + (BAR_H - 10) * g01;
-      if (fill) {
-        fill.setAttribute('y', (BAR_BOT - h).toFixed(2));
-        fill.setAttribute('height', h.toFixed(2));
-      }
-      if (lip) lip.setAttribute('y', (BAR_BOT - h).toFixed(2));
-      const top = $('[data-bar-top]', card);
-      if (top) top.style.opacity = g01 >= 1 ? '1' : '0';
-      const mark = $('.bar-mark', card);
-      if (mark) mark.style.opacity = g01 >= 1 ? '0.5' : '0';
-      const spark = $('.bar-spark', card);
+      const pile = $('[data-jar-pile]', card);
+      if (pile) pile.setAttribute('transform', 'translate(0 ' + jarRise(g01) + ')');
+      const spark = $('.jar-spark', card);
       if (spark) spark.style.opacity = g01 >= 1 ? '1' : '0';
+      const glow = $('.jar-glow', card);
+      if (glow) glow.style.opacity = g01 >= 1 ? '1' : '0';
       return;
     }
     const stem = $('[data-stem]', card);
@@ -1095,7 +1151,7 @@
     if (wilt && !wiltLine) {
       wiltLine = document.createElement('p');
       wiltLine.className = 'gold-wilt';
-      wiltLine.textContent = visual === 'gold' ? 'السبيكة مستنية قسطها' : 'النبتة عايزة قسطها';
+      wiltLine.textContent = visual === 'gold' ? 'البرطمان مستني قسطه' : 'النبتة عايزة قسطها';
       card.appendChild(wiltLine);
     } else if (!wilt && wiltLine) {
       wiltLine.remove();
@@ -1116,7 +1172,7 @@
         void card.offsetWidth;
         card.classList.add('levelup');
         setTimeout(function () { card.classList.remove('levelup'); }, 1300);
-        toast(pctInt >= 100 ? (visual === 'gold' ? 'مبروك! السبيكة كملت 🪙' : 'مبروك! النبتة ثمرت 🪙') : 'تم ✓ ' + labelsOf(visual)[milestoneOf(pctInt)]);
+        toast(pctInt >= 100 ? (visual === 'gold' ? 'مبروك! البرطمان اتملى 🪙' : 'مبروك! النبتة ثمرت 🪙') : 'تم ✓ ' + labelsOf(visual)[milestoneOf(pctInt)]);
       }
     }
   }
