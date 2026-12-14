@@ -3134,6 +3134,8 @@
     if (!(amount > 0)) return err('اكتب القسط الشهري، أو المبلغ النهائي وعدد الأفراد.');
     if (!isISO(start)) return err('اختار تاريخ أول شهر.');
     if (members.length < 2) return err('لازم مشتركين على الأقل اتنين، وكل واحد له اسم.');
+    const wantCount = Math.floor(Number($('#mCount').value) || 0);
+    if (wantCount > members.length) return err('عدد الأفراد ' + wantCount + '، وفي ' + members.length + ' اسم بس. كمّل باقي الأسماء أو قلل العدد.');
 
     const payload = normalizeRoster({
       id: draftMgr.id || undefined,
